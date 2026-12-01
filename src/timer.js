@@ -1082,3 +1082,94 @@ function stopStoryObserver() {
     clearTimeout(state.GL_storyDebounce);
 }
 
+export const AUTO_UNMUTE = {
+    // Speaker icons (language-independent), same ones used by the volume features
+    MUTED_ICON: 'svg > path[d^="M1.5 13.3c-.8"]',
+    UNMUTED_ICON: 'svg > path[d^="M16.636 7.028a1.5"]',
+    MAX_BUTTON_SIZE: 64, // px, the mute button is small; bigger "buttons" are containers
+    MAX_DEPTH: 60,       // stories keep the controls ~20+ levels above the <video>
+    TICK: 250,           // ms between checks while the mute button is not rendered yet
+    MAX_TRIES: 20,       // ~5 s per video
+    MAX_CLICKS: 2,       // React handler first, native click as a fallback
+    VERIFY_DELAY: 400    // ms before checking that the click really unmuted the video
+};
+
+/**
+ * tryAutoUnmute
+ * @description Unmute a playing video by clicking Instagram's own mute button (so Instagram's
+ *              state stays in sync), then verify it worked. Retries while the button is not
+ *              rendered yet. Every video source is handled once: a manual mute made later is
+ *              never undone.
+ *
+ * @param  {HTMLVideoElement}  video
+ * @param  {Integer}  [attempt=0]
+ * @param  {Integer}  [clicks=0]
+ * @return {void}
+ */
+export function tryAutoUnmute(video, attempt = 0, clicks = 0) {
+    const { unmuteDone, unmutePending } = state.GL_weakCache;
+    const src = video.currentSrc || video.src;
+
+    // Retries re-enter with attempt > 0; a fresh event must not start a second loop
+    if (attempt === 0 && unmutePending.has(video)) return;
+    unmutePending.delete(video);
+
+    if (!USER_SETTING.AUTO_UNMUTE || state.GL_unmuteManual) return;
+    if (!video.isConnected || video.paused || unmuteDone.get(video) === src) return;
+
+    if (!video.muted) {
+        unmuteDone.set(video, src);
+        return;
+    }
+
+    // Browsers refuse unmuted playback until the user has interacted with the page
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+
+    // Nearest ancestor with a visible "muted" speaker button; stop at the post/story container
+    let button = null;
+
+    for (let node = video.parentElement, depth = 0; node && !button && depth < AUTO_UNMUTE.MAX_DEPTH; node = node.parentElement, depth++) {
+        button = Array.from(node.querySelectorAll(AUTO_UNMUTE.MUTED_ICON))
+            .map((icon) => icon.closest('[role="button"], button'))
+            .find((el) => el &&
+                el.offsetWidth <= AUTO_UNMUTE.MAX_BUTTON_SIZE &&
+                el.offsetHeight <= AUTO_UNMUTE.MAX_BUTTON_SIZE &&
+                !el.closest('[aria-hidden="true"], [inert]') &&
+                // Stories/highlights also render the previous/next cards (hidden by opacity)
+                el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true }) !== false
+            ) || null;
+
+        if (node.matches('article, section, main')) break;
+    }
+
+    if (button && clicks >= AUTO_UNMUTE.MAX_CLICKS) {
+        unmuteDone.set(video, src);
+        logger('Auto-unmute: the mute button did not unmute the video, giving up');
+        return;
+    }
+
+    if (button) {
+        clicks++;
+        logger(`Auto-unmute: ${clicks === 1 ? 'react' : 'native'} click`);
+        clicks === 1 ? triggerReactClickHandler(button) : button.click();
+    }
+    else if (attempt >= AUTO_UNMUTE.MAX_TRIES) {
+        logger('Auto-unmute: mute button not found, giving up');
+        return;
+    }
+
+    // Check again: the button may not exist yet, or the click has to be verified
+    unmutePending.add(video);
+    setTimeout(() => tryAutoUnmute(video, attempt + 1, clicks), button ? AUTO_UNMUTE.VERIFY_DELAY : AUTO_UNMUTE.TICK);
+}
+
+/**
+ * autoUnmuteAll
+ * @description Catch up with videos that started playing before the script, the setting
+ *              or the first user gesture was ready (their 'playing' event already fired).
+ *
+ * @return {void}
+ */
+export function autoUnmuteAll() {
+    document.querySelectorAll('video').forEach((video) => tryAutoUnmute(video));
+}

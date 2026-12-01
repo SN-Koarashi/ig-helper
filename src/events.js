@@ -13,6 +13,7 @@ import { _i18n, getTranslationText, repaintingTranslations } from "./utils/i18n"
 import { getImageFromCache, registerPerformanceObserver } from "./utils/image_cache";
 import { batchDownloadPostFiles, shortcodeToId } from "./functions/post";
 import { registerMenuCommand, showDebugDOM, showHotkeySetting, showSetting } from "./utils/dialog";
+import { AUTO_UNMUTE, tryAutoUnmute, autoUnmuteAll } from "./timer";
 /*! ESLINT IMPORT END !*/
 
 // Running if document is ready
@@ -184,6 +185,11 @@ $(function () {
                     GM_setValue(child, false);
                     $(`.IG_POPUP_DIG input#${child}`).prop('checked', false);
                 }
+            }
+
+            if (name === 'AUTO_UNMUTE') {
+                state.GL_unmuteManual = false;
+                autoUnmuteAll();
             }
 
             console.log('user settings', name, isChecked);
@@ -466,6 +472,36 @@ $(function () {
 
         batchDownloadPostFiles(links);
     });
+
+    // Auto-unmute (video events do not bubble, hence capture)
+    document.addEventListener('playing', (e) => {
+        if (e.target.tagName === 'VIDEO') tryAutoUnmute(e.target);
+    }, true);
+
+    // First user gesture: videos that were waiting for it can be unmuted now
+    ['pointerup', 'keydown'].forEach((type) => {
+        document.addEventListener(type, () => setTimeout(autoUnmuteAll, 50), { capture: true, once: true });
+    });
+
+    // Manual mute/unmute (trusted events only, so the script's own clicks are ignored).
+    // The capture listener runs before Instagram's, so the icon/video still show the state BEFORE the change.
+    document.addEventListener('click', (e) => {
+        const button = e.isTrusted && e.target.closest?.('[role="button"], button');
+
+        if (!button || button.offsetWidth > AUTO_UNMUTE.MAX_BUTTON_SIZE || button.offsetHeight > AUTO_UNMUTE.MAX_BUTTON_SIZE) return;
+
+        if (button.querySelector(AUTO_UNMUTE.MUTED_ICON)) state.GL_unmuteManual = false;
+        else if (button.querySelector(AUTO_UNMUTE.UNMUTED_ICON)) state.GL_unmuteManual = true;
+    }, true);
+
+    // "M" key toggles the sound of the playing video
+    document.addEventListener('keydown', (e) => {
+        if (!e.isTrusted || e.key?.toLowerCase() !== 'm' || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+
+        const video = Array.from(document.querySelectorAll('video')).find((v) => !v.paused);
+        if (video) state.GL_unmuteManual = !video.muted;
+    }, true);
 
     registerPerformanceObserver();
 });
