@@ -20,6 +20,7 @@ setTimeout(() => {
 
     getTranslationText(state.lang).then((res) => {
         state.locale[state.lang] = res;
+        translationCache = null;
         repaintingTranslations();
         registerMenuCommand();
         checkingScriptUpdate(300);

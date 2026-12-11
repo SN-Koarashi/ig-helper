@@ -2321,16 +2321,21 @@ function sanitizeForLog(item) {
  */
 export function logger(...messages) {
     var dd = new Date();
+    // Sanitize once and reuse it for console.log() too: the browser console keeps
+    // its arguments alive even with DevTools closed, so raw jQuery/DOM arguments
+    // would retain detached Instagram trees (e.g. feed posts that were unmounted).
+    const content = messages.map(sanitizeForLog);
+
     state.GL_logger.push({
         time: dd.getTime(),
-        content: messages.map(sanitizeForLog)
+        content
     });
 
     if (state.GL_logger.length > 200) {
         state.GL_logger.splice(0, state.GL_logger.length - 200);
     }
 
-    console.log(`[${dd.toISOString()}]`, ...messages);
+    console.log(`[${dd.toISOString()}]`, ...content);
 }
 
 /**

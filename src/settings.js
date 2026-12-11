@@ -153,6 +153,7 @@ export var state = {
     GL_storyDebounce: null,
     GL_routeTimer: null,
     GL_routeWatchdog: null,
+    GL_waitingForVisible: false,
     GL_dialogTimer: null,
     GL_profileTimer: null,
     GL_reelsTimer: null,
@@ -187,6 +188,16 @@ export const ROUTE_MAX_RETRIES = 120; // ~30s at checkInterval
  *              from the feed.
  */
 export const postContexts = new WeakMap();
+
+/**
+ * observedSlides
+ * @description Elements currently registered on the shared resource observer.
+ *              Instagram can unmount a post while it is off-screen; the observer
+ *              then never fires a callback for it (its intersection state does
+ *              not change), so it would stay observed, and retained, until the
+ *              next route change. pruneDetachedSlides() releases those elements.
+ */
+export const observedSlides = new Set();
 
 // Work queued by the page observer, flushed once per tick.
 export const pageQueue = {
