@@ -35,6 +35,30 @@ export function scheduleRouteCheck(delay = 0, attempt = 0) {
 }
 
 /**
+ * scheduleRouteCheckWhenVisible
+ * @description Run a fresh route check the next time the tab becomes visible,
+ *              instead of polling while it is hidden (e.g. a tab restored in the
+ *              background at browser startup, where Instagram may keep its splash
+ *              screen up for a long time). Registers at most one listener.
+ *
+ * @return {void}
+ */
+export function scheduleRouteCheckWhenVisible() {
+    if (state.GL_waitingForVisible) return;
+    state.GL_waitingForVisible = true;
+
+    const onVisible = () => {
+        if (document.hidden) return;
+
+        document.removeEventListener('visibilitychange', onVisible);
+        state.GL_waitingForVisible = false;
+        scheduleRouteCheck();
+    };
+
+    document.addEventListener('visibilitychange', onVisible);
+}
+
+/**
  * notifyIfUrlChanged
  * @description Schedule a route check once per URL change. Called from the
  *              MutationObserver callbacks, so a client-side navigation is
@@ -91,9 +115,17 @@ export function initRouteWatcher() {
  */
 function handleRouteChange(attempt) {
     // page still loading: check again shortly
+    // Bounded like the retry at the end of this function; a hidden tab (or one
+    // that ran out of retries) waits for the tab to become visible instead.
     if ($('div#splash-screen').length > 0 && !$('div#splash-screen').is(':hidden')) {
         state.pageLoaded = false;
-        scheduleRouteCheck(checkInterval, attempt + 1);
+
+        if (!document.hidden && attempt < ROUTE_MAX_RETRIES) {
+            scheduleRouteCheck(checkInterval, attempt + 1);
+        }
+        else {
+            scheduleRouteCheckWhenVisible();
+        }
         return;
     }
 
@@ -359,6 +391,37 @@ function getResourceObserver() {
 export function cleanupPostObservers() {
     state.resourceObserver?.disconnect();
     state.resourceObserver = null;
+    observedSlides.clear();
+}
+
+/**
+ * observeSlide
+ * @description Register an element on the shared resource observer, once.
+ *
+ * @param  {HTMLElement}  element
+ * @return {void}
+ */
+export function observeSlide(element) {
+    if (observedSlides.has(element)) return;
+
+    observedSlides.add(element);
+    getResourceObserver().observe(element);
+}
+
+/**
+ * pruneDetachedSlides
+ * @description Stop observing elements that Instagram removed from the DOM
+ *              without the shared resource observer noticing it (see observedSlides).
+ *
+ * @return {void}
+ */
+export function pruneDetachedSlides() {
+    for (const element of observedSlides) {
+        if (!element.isConnected) {
+            state.resourceObserver?.unobserve(element);
+            observedSlides.delete(element);
+        }
+    }
 }
 
 /**
@@ -374,6 +437,7 @@ function onPostResourceVisible(entries) {
         // Instagram removed this slide from the DOM: stop observing it
         if (!entry.target.isConnected) {
             state.resourceObserver?.unobserve(entry.target);
+            observedSlides.delete(entry.target);
             return;
         }
 
@@ -457,7 +521,6 @@ export function observePostSlides(postElement) {
     if (!context) return;
 
     const { $mainElement, $childElement } = context;
-    const observer = getResourceObserver();
 
     let $triggeredTarget = null;
     // first onload
@@ -468,7 +531,7 @@ export function observePostSlides(postElement) {
         // Carousel layout: observe all slide items directly
         $slides.each(function () {
             if ($(this).find('video').length > 0 || $(this).find('img').length > 0) {
-                observer.observe(this);
+                observeSlide(this);
             }
         });
     } else {
@@ -502,7 +565,7 @@ export function observePostSlides(postElement) {
                 }
 
                 $triggeredTarget = $targetNode;
-                observer.observe(this);
+                observeSlide(this);
             }
         });
     }
@@ -533,6 +596,9 @@ function rearmProcessedPosts() {
  */
 function runPageTick() {
     state.GL_pageTick = null;
+	
+    // New content usually means Instagram unmounted older posts: release them.
+    pruneDetachedSlides();
 
     if (pageQueue.posts) {
         pageQueue.posts = false;
