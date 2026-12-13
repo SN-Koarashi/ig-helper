@@ -2273,6 +2273,8 @@ export function reloadScript() {
     // OPTIMIZATION: use cached $body and combine .off() calls
     $body.off('.igHelperPost');
     state.bodyEventsRegistered = false;
+	
+    removeImageViewer();
 
     $('.button_wrapper').remove();
     $('.IG_DWPROFILE, .IG_DWPROFILE, .IG_DWSTORY, .IG_DWSTORY_ALL, .IG_DWSTORY_THUMBNAIL, .IG_DWSTORY_TAGGED_PROFILES, .IG_DWSTORY_POSITION, .IG_DWNEWTAB, .IG_DWHISTORY, .IG_DWHISTORY_ALL, .IG_DWHINEWTAB, .IG_DWHISTORY_THUMBNAIL, .IG_DWHISTORY_POSITION, .IG_REELS, .IG_REELS_NEWTAB, .IG_REELS_THUMBNAIL').remove();
@@ -2321,16 +2323,21 @@ function sanitizeForLog(item) {
  */
 export function logger(...messages) {
     var dd = new Date();
+    // Sanitize once and reuse it for console.log() too: the browser console keeps
+    // its arguments alive even with DevTools closed, so raw jQuery/DOM arguments
+    // would retain detached Instagram trees (e.g. feed posts that were unmounted).
+    const content = messages.map(sanitizeForLog);
+
     state.GL_logger.push({
         time: dd.getTime(),
-        content: messages.map(sanitizeForLog)
+        content
     });
 
     if (state.GL_logger.length > 200) {
         state.GL_logger.splice(0, state.GL_logger.length - 200);
     }
 
-    console.log(`[${dd.toISOString()}]`, ...messages);
+    console.log(`[${dd.toISOString()}]`, ...content);
 }
 
 /**
