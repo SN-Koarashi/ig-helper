@@ -563,33 +563,59 @@ export async function getPostMediaWithProvider(postPath) {
     return result;
 }
 
+/**
+ * shortcodeToMediaId
+ * @description Decode an Instagram post/reel shortcode (url-safe base64 of the
+ *              numeric media pk) into its media id.
+ *
+ * @param  {String}  shortcode
+ * @return {?String}  the numeric media id, or null if the shortcode is invalid
+ */
+export function shortcodeToMediaId(shortcode) {
+    const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let id = 0n;
+    for (const ch of shortcode) {
+        const v = ALPHA.indexOf(ch);
+        if (v < 0) return null;
+        id = id * 64n + BigInt(v);
+    }
+    return id.toString();
+}
+
 export function getMediaList(postPath) {
     return new Promise((resolve, reject) => {
-        if (!postPath) reject("NOPATH");
-        const api = buildGraphQLData(
-            '39422285384081769',
-            {
-                "shortcode": postPath,
-                "__relay_internal__pv__PolarisShortDramaEnabledrelayprovider": true,
-                "__relay_internal__pv__PolarisThreadsStyleCommentsEnabledrelayprovider": false,
-                "__relay_internal__pv__PolarisMultiCaptionCarouselEnabledrelayprovider": true
-            },
-            'PolarisPostRootQuery',
-            'comet.igweb.PolarisFeedRoute',
-            'xdt_api__v1__media__shortcode__web_info'
-        );
+        if (!postPath) { reject("NOPATH"); return; }
+
+        // Instagram started rejecting the PolarisPostRootQuery GraphQL query
+        // (doc_id 39422285384081769, root field xdt_api__v1__media__shortcode__web_info)
+        // with {status:'fail', message:'invalid request'} around 2026-12-10, which left
+        // getMediaList() with no `data` and broke the download popup / reel button
+        // (#231, #233, #235, #236). Fetch the media straight from the private media-info
+        // endpoint instead: its items[0] has the same shape web_info used to return, so
+        // everything downstream (createMediaListDOM, reels, carousels) is unchanged.
+        const mediaId = shortcodeToMediaId(postPath);
+        if (!mediaId) { reject("BADSHORTCODE"); return; }
 
         GM_xmlhttpRequest({
-            method: "POST",
-            url: api.url,
-            data: api.body,
-            headers: api.headers,
+            method: "GET",
+            url: new URL(`/api/v1/media/${mediaId}/info/`, window.location.origin).href,
+            headers: {
+                'X-IG-App-ID': getAppID() || '936619743392459',
+                'X-CSRFToken': getCookie('csrftoken') || '',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-Asbd-ID': '359341',
+                'Accept': '*/*'
+            },
             onload: function (response) {
                 try {
                     let obj = JSON.parse(response.response);
                     logger("getMediaList()", obj);
 
-                    resolve({ type: 'GraphQL', data: obj.data.xdt_api__v1__media__shortcode__web_info.items[0] });
+                    if (obj.status !== 'ok' || !obj.items || !obj.items[0]) {
+                        throw new Error(obj.message || 'invalid response');
+                    }
+
+                    resolve({ type: 'GraphQL', data: obj.items[0] });
                 }
                 catch (err) {
                     logger('getMediaList()', 'reject', err.message);
