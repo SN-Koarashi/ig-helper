@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.4.7
+// @version            5.4.8
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -7081,16 +7081,15 @@
         return new Promise((resolve, reject) => {
             if (!postPath) reject("NOPATH");
             const api = buildGraphQLData(
-                '39422285384081769',
+                '30469030499366397',
                 {
                     "shortcode": postPath,
-                    "__relay_internal__pv__PolarisShortDramaEnabledrelayprovider": true,
-                    "__relay_internal__pv__PolarisThreadsStyleCommentsEnabledrelayprovider": false,
-                    "__relay_internal__pv__PolarisMultiCaptionCarouselEnabledrelayprovider": true
+                    "__relay_internal__pv__PolarisLinksInMediaEnabledrelayprovider": true
                 },
-                'PolarisPostRootQuery',
-                'comet.igweb.PolarisFeedRoute',
-                'xdt_api__v1__media__shortcode__web_info'
+                'PolarisPostActionLoadPostQueryShortcodeQuery',
+                'comet.igweb.PolarisProfilePostsTabRoute',
+                null,
+                true
             );
 
             GM_xmlhttpRequest({
@@ -7119,10 +7118,11 @@
     }
 
 
-    function buildGraphQLData(docId, variables, friendlyName, crn, rootName) {
+    function buildGraphQLData(docId, variables, friendlyName, crn, rootName, isAPI = false) {
         const siteData = getSiteData();
         const hasteData = getHasteBitMapParams();
-        logger('buildGraphQLData', { docId, variables, friendlyName, crn, rootName, siteData, hasteData });
+
+        logger('buildGraphQLData', { docId, variables, friendlyName, crn, rootName, siteData, hasteData, nonce: getEntryNonce() });
 
         let body = {
             av: getCookie('ds_user_id') || '0',
@@ -7166,7 +7166,8 @@
             'X-Fb-Friendly-Name': friendlyName,
             'X-Fb-Lsd': getLSD(),
             'X-Bloks-Version-ID': getBloks(),
-            'X-Asbd-ID': '359341'
+            'X-Asbd-ID': '359341',
+            'X-Fb-Entry-Nonce': getEntryNonce()
         };
 
         if (rootName) {
@@ -7180,7 +7181,7 @@
         }
 
         return {
-            url: new URL('/graphql/query', window.location.origin).href,
+            url: new URL(isAPI ? '/api/graphql' : '/graphql/query', window.location.origin).href,
             body: formData,
             headers
         };
@@ -7352,6 +7353,27 @@
 
         const siteData = result ? findConfig(JSON.parse(result), "SiteData") : null;
         return siteData;
+    }
+
+    /**
+     * getEntryNonce
+     * @description Get Instagram Entry Nonce.
+     *
+     * @return {?string}
+     */
+    function getEntryNonce() {
+        let result = null;
+        $('script[type="application/json"][id="envjson"]').each(function () {
+            const regexp = /"sjsNonce":"([0-9a-z_-]+)"/i;
+            const $this = $(this);
+            const text = $this.text();
+            const matcher = text.match(regexp);
+            if (matcher != null && result == null) {
+                result = matcher[1];
+            }
+        })
+
+        return result;;
     }
 
     /**

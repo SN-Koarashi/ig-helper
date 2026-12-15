@@ -2,7 +2,8 @@ import { userIdCache, state, POST_CACHE_MAX_ITEMS } from "../settings";
 import {
     logger, getAppID, getCookie, getLSD, getBloks, getDTSG, getSiteData, getJazoest,
     genWebSessionId,
-    getHasteBitMapParams
+    getHasteBitMapParams,
+    getEntryNonce
 } from "./general";
 import {
     reconcileOwnerFromApiResponse, isOwnerVerifiedThisSession, putUserIdInCache,
@@ -567,16 +568,15 @@ export function getMediaList(postPath) {
     return new Promise((resolve, reject) => {
         if (!postPath) reject("NOPATH");
         const api = buildGraphQLData(
-            '39422285384081769',
+            '30469030499366397',
             {
                 "shortcode": postPath,
-                "__relay_internal__pv__PolarisShortDramaEnabledrelayprovider": true,
-                "__relay_internal__pv__PolarisThreadsStyleCommentsEnabledrelayprovider": false,
-                "__relay_internal__pv__PolarisMultiCaptionCarouselEnabledrelayprovider": true
+                "__relay_internal__pv__PolarisLinksInMediaEnabledrelayprovider": true
             },
-            'PolarisPostRootQuery',
-            'comet.igweb.PolarisFeedRoute',
-            'xdt_api__v1__media__shortcode__web_info'
+            'PolarisPostActionLoadPostQueryShortcodeQuery',
+            'comet.igweb.PolarisProfilePostsTabRoute',
+            null,
+            true
         );
 
         GM_xmlhttpRequest({
@@ -605,10 +605,11 @@ export function getMediaList(postPath) {
 }
 
 
-export function buildGraphQLData(docId, variables, friendlyName, crn, rootName) {
+export function buildGraphQLData(docId, variables, friendlyName, crn, rootName, isAPI = false) {
     const siteData = getSiteData();
     const hasteData = getHasteBitMapParams();
-    logger('buildGraphQLData', { docId, variables, friendlyName, crn, rootName, siteData, hasteData });
+
+    logger('buildGraphQLData', { docId, variables, friendlyName, crn, rootName, siteData, hasteData, nonce: getEntryNonce() });
 
     let body = {
         av: getCookie('ds_user_id') || '0',
@@ -652,7 +653,8 @@ export function buildGraphQLData(docId, variables, friendlyName, crn, rootName) 
         'X-Fb-Friendly-Name': friendlyName,
         'X-Fb-Lsd': getLSD(),
         'X-Bloks-Version-ID': getBloks(),
-        'X-Asbd-ID': '359341'
+        'X-Asbd-ID': '359341',
+        'X-Fb-Entry-Nonce': getEntryNonce()
     };
 
     if (rootName) {
@@ -666,7 +668,7 @@ export function buildGraphQLData(docId, variables, friendlyName, crn, rootName) 
     }
 
     return {
-        url: new URL('/graphql/query', window.location.origin).href,
+        url: new URL(isAPI ? '/api/graphql' : '/graphql/query', window.location.origin).href,
         body: formData,
         headers
     };

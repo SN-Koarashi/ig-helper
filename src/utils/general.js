@@ -4,6 +4,8 @@ import { getUserId } from "./api";
 import { getImageFromCache, mediaIdFromURL } from "./image_cache";
 import { idToShortcode, registerPostClickHandlers } from "../functions/post";
 import { cleanupPostObservers, stopAllObservers, scheduleRouteCheck } from "../timer";
+import { getBestCandidateUrl } from "../functions/highlight";
+import { removeImageViewer } from "./image_viewer";
 /*! ESLINT IMPORT END !*/
 
 const HASTE_BITMAP_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
@@ -152,6 +154,27 @@ export function getSiteData() {
 
     const siteData = result ? findConfig(JSON.parse(result), "SiteData") : null;
     return siteData;
+}
+
+/**
+ * getEntryNonce
+ * @description Get Instagram Entry Nonce.
+ *
+ * @return {?string}
+ */
+export function getEntryNonce() {
+    let result = null;
+    $('script[type="application/json"][id="envjson"]').each(function () {
+        const regexp = /"sjsNonce":"([0-9a-z_-]+)"/i;
+        const $this = $(this);
+        const text = $this.text();
+        const matcher = text.match(regexp);
+        if (matcher != null && result == null) {
+            result = matcher[1];
+        }
+    })
+
+    return result;;
 }
 
 /**
@@ -2273,7 +2296,7 @@ export function reloadScript() {
     // OPTIMIZATION: use cached $body and combine .off() calls
     $body.off('.igHelperPost');
     state.bodyEventsRegistered = false;
-	
+
     removeImageViewer();
 
     $('.button_wrapper').remove();
