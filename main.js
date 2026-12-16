@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.4.8
+// @version            5.4.9
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -458,6 +458,8 @@
         //if ((state.currentURL != location.href || !state.firstStarted || !state.pageLoaded) && $('section .html-div').length && !$('[data-visualcompletion="loading-state"]').length) {
         const needsRun = (state.currentURL != location.href || !state.firstStarted || !state.pageLoaded);
 
+        // 'section .html-div' only appears once the splash screen (with the IG logo) is gone,
+        // so it signals that the page has finished loading
         if (needsRun && $('section .html-div').length) {
             logger('Route handler', 'triggering');
 
@@ -481,6 +483,14 @@
 
             state.firstStarted = true;
             state.currentURL = location.href;
+
+            // Non-existent profile page: its 'section main > div' has an inline style attribute,
+            // so there is nothing to hook onto.
+            if (!$('section main > div:not([style])').length) {
+                logger('Route handler', 'nothing to hook onto, stopped');
+                state.GL_referrer = location.pathname;
+                return;
+            }
 
             // Auto-skip "X shared this with you" dialog on any ?igsh= link
             if (USER_SETTING.SKIP_SHARED_WITH_YOU_DIALOG && window.location.search.includes("igsh")) {
