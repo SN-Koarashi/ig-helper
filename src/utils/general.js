@@ -2,7 +2,7 @@ import { USER_SETTING, state, userIdCache, $body, SVG, LEGACY_SETTING_MIGRATIONS
 import { _i18n } from "./i18n";
 import { getUserId } from "./api";
 import { getImageFromCache, mediaIdFromURL } from "./image_cache";
-import { idToShortcode, registerPostClickHandlers } from "../functions/post";
+import { idToShortcode, shortcodeToId, registerPostClickHandlers } from "../functions/post";
 import { cleanupPostObservers, stopAllObservers, scheduleRouteCheck } from "../timer";
 import { getBestCandidateUrl } from "../functions/highlight";
 import { removeImageViewer } from "./image_viewer";
@@ -1350,6 +1350,7 @@ export function setDownloadProgress(now, total) {
  * @param  {String}  metadata.shortcode
  * @param  {Integer|null}  metadata.index
  * @param  {String|null}  metadata.uid
+ * @param  {String|null}  metadata.mediaId
  * @return {Promise}
  */
 export function saveFiles(downloadLink, metadata) {
@@ -1769,7 +1770,7 @@ export function triggerDownload(blob, filename) {
  * @return {String}  The generated filename
  */
 export function getSaveFileName(downloadLink, metadata) {
-    let { username, sourceType, timestamp, filetype, shortcode, index, uid, thumbnailURL } = metadata;
+    let { username, sourceType, timestamp, filetype, shortcode, index, uid, mediaId, thumbnailURL } = metadata;
 
     /*
      * MATCH_VIDEO_FILENAME_TO_THUMBNAIL: for video files (and the .m4a
@@ -1817,6 +1818,7 @@ export function getSaveFileName(downloadLink, metadata) {
         '%ORIGINAL_NAME_FIRST%': original_name.split('_').at(0),
         '%INDEX%': index.toString(),
         '%UID%': uid || '',
+        '%MEDIA_ID%': resolveMediaId(mediaId, shortcode),
     };
 
     // eslint-disable-next-line no-useless-escape
@@ -1834,6 +1836,26 @@ export function getSaveFileName(downloadLink, metadata) {
     return downloadName;
 }
 
+
+/**
+ * resolveMediaId
+ * @description Resolve the numeric media ID of a resource for the %MEDIA_ID% rename parameter.
+ *              Uses the explicit media ID when given. Otherwise it falls back to the shortcode,
+ *              which stories, highlights and reels already fill with the media ID
+ *              ("pk" or "pk_userId"), or with a post shortcode that is converted back to its ID.
+ *
+ * @param  {String|Number|null}  mediaId
+ * @param  {String|null}  shortcode
+ * @return {String}
+ */
+function resolveMediaId(mediaId, shortcode) {
+    const fromId = (value) => String(value ?? '').trim().match(/^(\d+)(?:_\d+)?$/)?.[1] ?? null;
+
+    return fromId(mediaId)
+        ?? fromId(shortcode)
+        ?? ((typeof shortcode === 'string' && shortcode) ? shortcodeToId(shortcode) : null)
+        ?? '';
+}
 
 /**
  * createSaveFileElement
@@ -2147,7 +2169,8 @@ export async function triggerLinkElement($element, isPreview = false) {
                         timestamp,
                         filetype: filetype || 'jpg',
                         shortcode,
-                        index
+                        index,
+                        mediaId
                     });
                 }
                 return;
@@ -2165,6 +2188,7 @@ export async function triggerLinkElement($element, isPreview = false) {
                     filetype,
                     shortcode,
                     index,
+                    mediaId,
                     thumbnailURL
                 });
             }

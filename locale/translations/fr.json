@@ -74,6 +74,7 @@
         "%ORIGINAL_NAME_FIRST% - Nom original du fichier téléchargé (première partie du nom)",
         "%INDEX% - Index de la ressource",
         "%UID% - ID unique du compte utilisateur",
+        "%MEDIA_ID% - ID média de la ressource",
         "",
         "Si défini sur faux, le nom du fichier restera inchangé.",
         "Exemple : instagram_321565527_679025940443063_4318007696887450953_n.jpg"

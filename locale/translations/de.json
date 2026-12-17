@@ -74,6 +74,7 @@
         "%ORIGINAL_NAME_FIRST% - Ursprünglicher Name der heruntergeladenen Datei (erster Teil des Namens)",
         "%INDEX% - Index der Ressource",
         "%UID% - Eindeutige ID des Benutzerkontos",
+        "%MEDIA_ID% - Medien-ID der Ressource",
         "",
         "Wenn auf falsch gesetzt, bleibt der Dateiname unverändert.",
         "Beispiel: instagram_321565527_679025940443063_4318007696887450953_n.jpg"

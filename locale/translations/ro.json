@@ -74,6 +74,7 @@
         "%ORIGINAL_NAME_FIRST% - Numele original al fișierului descărcat (prima parte a numelui)",
         "%INDEX% - Indexul resursei",
         "%UID% - ID-ul unic al contului de utilizator",
+        "%MEDIA_ID% - ID-ul media al resursei",
         "",
         "Dacă este setat pe fals, numele fișierului va rămâne neschimbat.",
         "Exemplu: instagram_321565527_679025940443063_4318007696887450953_n.jpg"

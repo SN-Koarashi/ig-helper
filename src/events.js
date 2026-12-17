@@ -273,9 +273,9 @@ $(function () {
         }
 
         let postPath = $linkA.data('path') ?? $('#article-id').text();
+        const mediaId = $linkA.first().attr('media-id') || null;
 
         if (USER_SETTING.CAPTURE_IMAGE_VIA_MEDIA_CACHE) {
-            const mediaId = $linkA.first().attr('media-id');
             const cached = (mediaId ? getImageFromCache(mediaId) : null) || (postPath ? getImageFromCache(shortcodeToId(postPath)) : null);
 
             if (cached) {
@@ -285,7 +285,8 @@ $(function () {
                     sourceType: 'thumbnail',
                     timestamp,
                     filetype: 'jpg',
-                    shortcode: postPath
+                    shortcode: postPath,
+                    mediaId
                 });
             }
         }
@@ -297,7 +298,8 @@ $(function () {
                 sourceType: 'thumbnail',
                 timestamp,
                 filetype: 'jpg',
-                shortcode: postPath
+                shortcode: postPath,
+                mediaId
             });
     }
 

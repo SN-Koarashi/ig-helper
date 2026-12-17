@@ -74,6 +74,7 @@
         "%ORIGINAL_NAME_FIRST% - İndirilen dosyanın özgün adı (adın ilk bölümü)",
         "%INDEX% - Kaynak dizini",
         "%UID% - Kullanıcı hesabının benzersiz kimliği",
+        "%MEDIA_ID% - Kaynağın medya kimliği",
         "",
         "false olarak ayarlanırsa dosya adı değişmeden kalır.",
         "Örnek: instagram_321565527_679025940443063_4318007696887450953_n.jpg"

@@ -92,6 +92,7 @@ export function translateText() {
                 "%ORIGINAL_NAME_FIRST% - Original name of downloaded file (first part of name)",
                 "%INDEX% - Resource index",
                 "%UID% - User account unique ID",
+                "%MEDIA_ID% - Resource media ID",
                 "",
                 "If set to false, the file name will remain unchanged.",
                 "Example: instagram_321565527_679025940443063_4318007696887450953_n.jpg"

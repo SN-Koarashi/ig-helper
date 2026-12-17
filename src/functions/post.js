@@ -525,7 +525,8 @@ export function registerPostClickHandlers() {
                         sourceType: 'thumbnail',
                         timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                         filetype: 'jpg',
-                        shortcode: postPath
+                        shortcode: postPath,
+                        mediaId: ctx.mediaId
                     });
                     return;
                 }
@@ -716,7 +717,8 @@ export function registerPostClickHandlers() {
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                             filetype: 'jpg',
                             shortcode: postPath || ctx.code || ctx.mediaId,
-                            index: index + 1
+                            index: index + 1,
+                            mediaId: ctx.mediaId
                         });
 
                         updateLoadingBar(false);
@@ -731,7 +733,8 @@ export function registerPostClickHandlers() {
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                             filetype: 'jpg',
                             shortcode: postPath || ctx.code || ctx.mediaId,
-                            index: index + 1
+                            index: index + 1,
+                            mediaId: ctx.mediaId
                         });
 
                         updateLoadingBar(false);
@@ -905,7 +908,8 @@ export function registerPostClickHandlers() {
                         sourceType: 'photo',
                         timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                         filetype: 'jpg',
-                        shortcode: postPath || ctx.code || ctx.mediaId
+                        shortcode: postPath || ctx.code || ctx.mediaId,
+                        mediaId: ctx.mediaId
                     });
                     $('.IG_POPUP_DIG').remove();
                     return;

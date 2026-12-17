@@ -112,7 +112,8 @@ export async function onReels(isDownload, isVideo, isPreview, clickedButton) {
                         sourceType: 'reels',
                         timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? cachedTimestamp : Date.now(),
                         filetype: 'jpg',
-                        shortcode: reelsPath
+                        shortcode: reelsPath,
+                        mediaId
                     });
                     updateLoadingBar(false);
                     return;
@@ -145,6 +146,7 @@ export async function onReels(isDownload, isVideo, isPreview, clickedButton) {
                         timestamp,
                         filetype: type,
                         shortcode: reelsPath,
+                        mediaId: media.pk ?? media.id,
                         thumbnailURL: media.image_versions2?.candidates?.[0]?.url
                     });
                 }
@@ -160,7 +162,8 @@ export async function onReels(isDownload, isVideo, isPreview, clickedButton) {
                         sourceType: "reels",
                         timestamp,
                         filetype: type,
-                        shortcode: reelsPath
+                        shortcode: reelsPath,
+                        mediaId: media.pk ?? media.id
                     });
                 }
             }

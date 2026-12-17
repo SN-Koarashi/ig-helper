@@ -74,6 +74,7 @@
         "%ORIGINAL_NAME_FIRST% - Tên gốc của tệp đã tải xuống (phần đầu của tên)",
         "%INDEX% - Chỉ mục tài nguyên",
         "%UID% - ID duy nhất của tài khoản người dùng",
+        "%MEDIA_ID% - ID phương tiện của tài nguyên",
         "",
         "Nếu đặt thành false, tên tệp sẽ giữ nguyên.",
         "Ví dụ: instagram_321565527_679025940443063_4318007696887450953_n.jpg"

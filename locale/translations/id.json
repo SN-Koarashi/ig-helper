@@ -74,6 +74,7 @@
         "%ORIGINAL_NAME_FIRST% - Nama asli file yang diunduh (bagian pertama nama)",
         "%INDEX% - Indeks sumber daya",
         "%UID% - ID unik akun pengguna",
+        "%MEDIA_ID% - ID media sumber daya",
         "",
         "Jika diatur ke false, nama file akan tetap tidak berubah.",
         "Contoh: instagram_321565527_679025940443063_4318007696887450953_n.jpg"

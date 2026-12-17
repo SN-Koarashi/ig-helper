@@ -74,6 +74,7 @@
         "%ORIGINAL_NAME_FIRST% - Nombre original del archivo descargado (primera parte del nombre)",
         "%INDEX% - Índice del recurso",
         "%UID% - ID único de la cuenta de usuario",
+        "%MEDIA_ID% - ID de medio del recurso",
         "",
         "Si se establece en falso, el nombre del archivo permanecerá sin cambios.",
         "Ejemplo: instagram_321565527_679025940443063_4318007696887450953_n.jpg"

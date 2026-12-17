@@ -245,7 +245,17 @@
          *              per-post IntersectionObserver + MutationObserver pairs, which kept
          *              detached posts alive while scrolling through a long feed.
          */
-        resourceObserver: null
+        resourceObserver: null,
+        /**
+         * translationCache
+         * @description Result of translateText(). Rebuilding it sorts and joins every
+         *              translation, and _i18n() is called several times per post, so it
+         *              is built once and reset (set to null) whenever state.locale changes.
+         */
+        translationCache: null,
+        // Pathname the image viewer was opened on (null while it is closed); used by
+        // handleRouteChange() to close the viewer when the user navigates away.
+        imageViewerPathname: null
     };
 
     // Observer state (module scope so it exists before the first route check)
@@ -291,7 +301,7 @@
 
         getTranslationText(state.lang).then((res) => {
             state.locale[state.lang] = res;
-            translationCache = null;
+            state.translationCache = null;
             repaintingTranslations();
             registerMenuCommand();
             checkingScriptUpdate(300);
@@ -414,7 +424,7 @@
         // the pathname changes (back/forward, SPA navigation), just like the injected
         // buttons. Query-only changes (e.g. ?img_index= on a carousel) keep it open.
         // Done before any early return below, so excluded routes are covered too.
-        if (imageViewerPathname && imageViewerPathname !== location.pathname) {
+        if (state.imageViewerPathname && state.imageViewerPathname !== location.pathname) {
             removeImageViewer();
         }
 
@@ -2672,7 +2682,8 @@
                             sourceType: 'thumbnail',
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                             filetype: 'jpg',
-                            shortcode: postPath
+                            shortcode: postPath,
+                            mediaId: ctx.mediaId
                         });
                         return;
                     }
@@ -2863,7 +2874,8 @@
                                 timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                                 filetype: 'jpg',
                                 shortcode: postPath || ctx.code || ctx.mediaId,
-                                index: index + 1
+                                index: index + 1,
+                                mediaId: ctx.mediaId
                             });
 
                             updateLoadingBar(false);
@@ -2878,7 +2890,8 @@
                                 timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                                 filetype: 'jpg',
                                 shortcode: postPath || ctx.code || ctx.mediaId,
-                                index: index + 1
+                                index: index + 1,
+                                mediaId: ctx.mediaId
                             });
 
                             updateLoadingBar(false);
@@ -3052,7 +3065,8 @@
                             sourceType: 'photo',
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                             filetype: 'jpg',
-                            shortcode: postPath || ctx.code || ctx.mediaId
+                            shortcode: postPath || ctx.code || ctx.mediaId,
+                            mediaId: ctx.mediaId
                         });
                         $('.IG_POPUP_DIG').remove();
                         return;
@@ -4089,7 +4103,8 @@
                             sourceType: 'reels',
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? cachedTimestamp : Date.now(),
                             filetype: 'jpg',
-                            shortcode: reelsPath
+                            shortcode: reelsPath,
+                            mediaId
                         });
                         updateLoadingBar(false);
                         return;
@@ -4122,6 +4137,7 @@
                             timestamp,
                             filetype: type,
                             shortcode: reelsPath,
+                            mediaId: media.pk ?? media.id,
                             thumbnailURL: media.image_versions2?.candidates?.[0]?.url
                         });
                     }
@@ -4137,7 +4153,8 @@
                             sourceType: "reels",
                             timestamp,
                             filetype: type,
-                            shortcode: reelsPath
+                            shortcode: reelsPath,
+                            mediaId: media.pk ?? media.id
                         });
                     }
                 }
@@ -8559,6 +8576,7 @@
      * @param  {String}  metadata.shortcode
      * @param  {Integer|null}  metadata.index
      * @param  {String|null}  metadata.uid
+     * @param  {String|null}  metadata.mediaId
      * @return {Promise}
      */
     function saveFiles(downloadLink, metadata) {
@@ -8978,7 +8996,7 @@
      * @return {String}  The generated filename
      */
     function getSaveFileName(downloadLink, metadata) {
-        let { username, sourceType, timestamp, filetype, shortcode, index, uid, thumbnailURL } = metadata;
+        let { username, sourceType, timestamp, filetype, shortcode, index, uid, mediaId, thumbnailURL } = metadata;
 
         /*
          * MATCH_VIDEO_FILENAME_TO_THUMBNAIL: for video files (and the .m4a
@@ -9026,6 +9044,7 @@
             '%ORIGINAL_NAME_FIRST%': original_name.split('_').at(0),
             '%INDEX%': index.toString(),
             '%UID%': uid || '',
+            '%MEDIA_ID%': resolveMediaId(mediaId, shortcode),
         };
 
         // eslint-disable-next-line no-useless-escape
@@ -9043,6 +9062,26 @@
         return downloadName;
     }
 
+
+    /**
+     * resolveMediaId
+     * @description Resolve the numeric media ID of a resource for the %MEDIA_ID% rename parameter.
+     *              Uses the explicit media ID when given. Otherwise it falls back to the shortcode,
+     *              which stories, highlights and reels already fill with the media ID
+     *              ("pk" or "pk_userId"), or with a post shortcode that is converted back to its ID.
+     *
+     * @param  {String|Number|null}  mediaId
+     * @param  {String|null}  shortcode
+     * @return {String}
+     */
+    function resolveMediaId(mediaId, shortcode) {
+        const fromId = (value) => String(value ?? '').trim().match(/^(\d+)(?:_\d+)?$/)?.[1] ?? null;
+
+        return fromId(mediaId)
+            ?? fromId(shortcode)
+            ?? ((typeof shortcode === 'string' && shortcode) ? shortcodeToId(shortcode) : null)
+            ?? '';
+    }
 
     /**
      * createSaveFileElement
@@ -9356,7 +9395,8 @@
                             timestamp,
                             filetype: filetype || 'jpg',
                             shortcode,
-                            index
+                            index,
+                            mediaId
                         });
                     }
                     return;
@@ -9374,6 +9414,7 @@
                         filetype,
                         shortcode,
                         index,
+                        mediaId,
                         thumbnailURL
                     });
                 }
@@ -10162,7 +10203,8 @@
         'ORIGINAL_NAME',
         'ORIGINAL_NAME_FIRST',
         'INDEX',
-        'UID'
+        'UID',
+        'MEDIA_ID'
     ];
 
     /**
@@ -10272,7 +10314,8 @@
             'ORIGINAL_NAME': originalName,
             'ORIGINAL_NAME_FIRST': originalName.split('_').at(0),
             'INDEX': '0',
-            'UID': '25025320'
+            'UID': '25025320',
+            'MEDIA_ID': '3456789012345678901'
         };
     }
 
@@ -10698,13 +10741,10 @@
     }
 
     var detectMovingViewerTimer = null;
-    // Pathname the image viewer was opened on (null while it is closed); used by
-    // handleRouteChange() to close the viewer when the user navigates away.
-    var imageViewerPathname = null;
 
     function openImageViewer(imageUrl) {
         removeImageViewer();
-    	imageViewerPathname = location.pathname;
+        state.imageViewerPathname = location.pathname;
 
         $body.append(
             `<div id="imageViewer">
@@ -10903,7 +10943,7 @@
     function removeImageViewer() {
         clearInterval(detectMovingViewerTimer);
         detectMovingViewerTimer = null;
-        imageViewerPathname = null;
+        state.imageViewerPathname = null;
         $('#imageViewer').remove();
         $(document).off('mousemove.igHelper');
     }
@@ -11098,13 +11138,6 @@
         perfObs.observe({ entryTypes: ['resource'] });
     }
 
-    /**
-     * translationCache
-     * @description Result of translateText(). Rebuilding it sorts and joins every
-     *              translation, and _i18n() is called several times per post, so it
-     *              is built once and reset (set to null) whenever state.locale changes.
-     */
-    let translationCache = null;
 
     /**
      * translateText
@@ -11113,8 +11146,8 @@
      * @return {void}
      */
     function translateText() {
-        if (translationCache) {
-            return translationCache;
+        if (state.translationCache) {
+            return state.translationCache;
         }
 
         var eLocale = {
@@ -11195,6 +11228,7 @@
                     "%ORIGINAL_NAME_FIRST% - Original name of downloaded file (first part of name)",
                     "%INDEX% - Resource index",
                     "%UID% - User account unique ID",
+                    "%MEDIA_ID% - Resource media ID",
                     "",
                     "If set to false, the file name will remain unchanged.",
                     "Example: instagram_321565527_679025940443063_4318007696887450953_n.jpg"
@@ -11265,7 +11299,7 @@
             });
         }
 
-        translationCache = result;
+        state.translationCache = result;
         return result;
     }
 
@@ -11593,9 +11627,9 @@
             }
 
             let postPath = $linkA.data('path') ?? $('#article-id').text();
+            const mediaId = $linkA.first().attr('media-id') || null;
 
             if (USER_SETTING.CAPTURE_IMAGE_VIA_MEDIA_CACHE) {
-                const mediaId = $linkA.first().attr('media-id');
                 const cached = (mediaId ? getImageFromCache(mediaId) : null) || (postPath ? getImageFromCache(shortcodeToId(postPath)) : null);
 
                 if (cached) {
@@ -11605,7 +11639,8 @@
                         sourceType: 'thumbnail',
                         timestamp,
                         filetype: 'jpg',
-                        shortcode: postPath
+                        shortcode: postPath,
+                        mediaId
                     });
                 }
             }
@@ -11617,7 +11652,8 @@
                     sourceType: 'thumbnail',
                     timestamp,
                     filetype: 'jpg',
-                    shortcode: postPath
+                    shortcode: postPath,
+                    mediaId
                 });
         }
 
@@ -11776,7 +11812,7 @@
             else {
                 getTranslationText(state.lang).then((res) => {
                     state.locale[state.lang] = res;
-                    translationCache = null;
+                    state.translationCache = null;
                     repaintingTranslations();
                     registerMenuCommand();
                 }).catch((err) => {
