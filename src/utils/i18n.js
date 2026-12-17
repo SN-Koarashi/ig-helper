@@ -2,6 +2,7 @@ import { state } from "../settings";
 import { logger } from "./general";
 /*! ESLINT IMPORT END !*/
 
+
 /**
  * translateText
  * @description i18n translation text.
@@ -9,6 +10,10 @@ import { logger } from "./general";
  * @return {void}
  */
 export function translateText() {
+    if (state.translationCache) {
+        return state.translationCache;
+    }
+
     var eLocale = {
         "en-US": {
             "NOTICE_UPDATE_TITLE": "Wololo! New version released.",
@@ -35,6 +40,7 @@ export function translateText() {
             "SELECTED_COUNT_PLURAL": "%COUNT% selected",
             "BATCH_DOWNLOAD_SELECTED": "Download Selected Resources",
             "BATCH_DOWNLOAD_DIRECT": "Download All Resources",
+            "BATCH_DOWNLOAD_THUMBNAIL": "Download All Video Thumbnails",
             "IMG": "Image",
             "VID": "Video",
             "DW": "Download",
@@ -158,6 +164,7 @@ export function translateText() {
         });
     }
 
+    state.translationCache = result;
     return result;
 }
 

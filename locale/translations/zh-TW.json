@@ -23,6 +23,7 @@
     "SELECTED_COUNT_PLURAL": "已選取 %COUNT% 個",
     "BATCH_DOWNLOAD_SELECTED": "下載已選取的資源",
     "BATCH_DOWNLOAD_DIRECT": "下載所有資源",
+    "BATCH_DOWNLOAD_THUMBNAIL": "下載所有影片縮圖",
     "IMG": "相片",
     "VID": "影片",
     "DW": "下載",

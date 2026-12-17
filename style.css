@@ -58,11 +58,12 @@
     box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
     max-height: calc(95vh - 7%);
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
 }
 
 .IG_POPUP_DIG_BODY {
-    min-height: 100px;
-    max-height: 70vh;
+    flex: 1;
     overflow-y: auto;
     scrollbar-width: thin;
     /* Room for the 2px hover ring, which overflow-y would otherwise clip */

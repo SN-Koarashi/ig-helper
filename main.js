@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.4.6
+// @version            5.4.9
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -224,6 +224,7 @@
         GL_storyDebounce: null,
         GL_routeTimer: null,
         GL_routeWatchdog: null,
+        GL_waitingForVisible: false,
         GL_dialogTimer: null,
         GL_profileTimer: null,
         GL_reelsTimer: null,
@@ -259,6 +260,16 @@
      */
     const postContexts = new WeakMap();
 
+    /**
+     * observedSlides
+     * @description Elements currently registered on the shared resource observer.
+     *              Instagram can unmount a post while it is off-screen; the observer
+     *              then never fires a callback for it (its intersection state does
+     *              not change), so it would stay observed, and retained, until the
+     *              next route change. pruneDetachedSlides() releases those elements.
+     */
+    const observedSlides = new Set();
+
     // Work queued by the page observer, flushed once per tick.
     const pageQueue = {
         posts: false,
@@ -280,6 +291,7 @@
 
         getTranslationText(state.lang).then((res) => {
             state.locale[state.lang] = res;
+            translationCache = null;
             repaintingTranslations();
             registerMenuCommand();
             checkingScriptUpdate(300);
@@ -316,6 +328,30 @@
     function scheduleRouteCheck(delay = 0, attempt = 0) {
         clearTimeout(state.GL_routeTimer);
         state.GL_routeTimer = setTimeout(() => handleRouteChange(attempt), delay);
+    }
+
+    /**
+     * scheduleRouteCheckWhenVisible
+     * @description Run a fresh route check the next time the tab becomes visible,
+     *              instead of polling while it is hidden (e.g. a tab restored in the
+     *              background at browser startup, where Instagram may keep its splash
+     *              screen up for a long time). Registers at most one listener.
+     *
+     * @return {void}
+     */
+    function scheduleRouteCheckWhenVisible() {
+        if (state.GL_waitingForVisible) return;
+        state.GL_waitingForVisible = true;
+
+        const onVisible = () => {
+            if (document.hidden) return;
+
+            document.removeEventListener('visibilitychange', onVisible);
+            state.GL_waitingForVisible = false;
+            scheduleRouteCheck();
+        };
+
+        document.addEventListener('visibilitychange', onVisible);
     }
 
     /**
@@ -374,10 +410,26 @@
      * @return {void}
      */
     function handleRouteChange(attempt) {
+        // The image viewer belongs to the page it was opened on: close it as soon as
+        // the pathname changes (back/forward, SPA navigation), just like the injected
+        // buttons. Query-only changes (e.g. ?img_index= on a carousel) keep it open.
+        // Done before any early return below, so excluded routes are covered too.
+        if (imageViewerPathname && imageViewerPathname !== location.pathname) {
+            removeImageViewer();
+        }
+
         // page still loading: check again shortly
+        // Bounded like the retry at the end of this function; a hidden tab (or one
+        // that ran out of retries) waits for the tab to become visible instead.
         if ($('div#splash-screen').length > 0 && !$('div#splash-screen').is(':hidden')) {
             state.pageLoaded = false;
-            scheduleRouteCheck(checkInterval, attempt + 1);
+
+            if (!document.hidden && attempt < ROUTE_MAX_RETRIES) {
+                scheduleRouteCheck(checkInterval, attempt + 1);
+            }
+            else {
+                scheduleRouteCheckWhenVisible();
+            }
             return;
         }
 
@@ -406,6 +458,8 @@
         //if ((state.currentURL != location.href || !state.firstStarted || !state.pageLoaded) && $('section .html-div').length && !$('[data-visualcompletion="loading-state"]').length) {
         const needsRun = (state.currentURL != location.href || !state.firstStarted || !state.pageLoaded);
 
+        // 'section .html-div' only appears once the splash screen (with the IG logo) is gone,
+        // so it signals that the page has finished loading
         if (needsRun && $('section .html-div').length) {
             logger('Route handler', 'triggering');
 
@@ -429,6 +483,14 @@
 
             state.firstStarted = true;
             state.currentURL = location.href;
+
+            // Non-existent profile page: its 'section main > div' has an inline style attribute,
+            // so there is nothing to hook onto.
+            if (!$('section main > div:not([style])').length) {
+                logger('Route handler', 'nothing to hook onto, stopped');
+                state.GL_referrer = location.pathname;
+                return;
+            }
 
             // Auto-skip "X shared this with you" dialog on any ?igsh= link
             if (USER_SETTING.SKIP_SHARED_WITH_YOU_DIALOG && window.location.search.includes("igsh")) {
@@ -643,6 +705,37 @@
     function cleanupPostObservers() {
         state.resourceObserver?.disconnect();
         state.resourceObserver = null;
+        observedSlides.clear();
+    }
+
+    /**
+     * observeSlide
+     * @description Register an element on the shared resource observer, once.
+     *
+     * @param  {HTMLElement}  element
+     * @return {void}
+     */
+    function observeSlide(element) {
+        if (observedSlides.has(element)) return;
+
+        observedSlides.add(element);
+        getResourceObserver().observe(element);
+    }
+
+    /**
+     * pruneDetachedSlides
+     * @description Stop observing elements that Instagram removed from the DOM
+     *              without the shared resource observer noticing it (see observedSlides).
+     *
+     * @return {void}
+     */
+    function pruneDetachedSlides() {
+        for (const element of observedSlides) {
+            if (!element.isConnected) {
+                state.resourceObserver?.unobserve(element);
+                observedSlides.delete(element);
+            }
+        }
     }
 
     /**
@@ -658,6 +751,7 @@
             // Instagram removed this slide from the DOM: stop observing it
             if (!entry.target.isConnected) {
                 state.resourceObserver?.unobserve(entry.target);
+                observedSlides.delete(entry.target);
                 return;
             }
 
@@ -741,7 +835,6 @@
         if (!context) return;
 
         const { $mainElement, $childElement } = context;
-        const observer = getResourceObserver();
 
         let $triggeredTarget = null;
         // first onload
@@ -752,7 +845,7 @@
             // Carousel layout: observe all slide items directly
             $slides.each(function () {
                 if ($(this).find('video').length > 0 || $(this).find('img').length > 0) {
-                    observer.observe(this);
+                    observeSlide(this);
                 }
             });
         } else {
@@ -786,7 +879,7 @@
                     }
 
                     $triggeredTarget = $targetNode;
-                    observer.observe(this);
+                    observeSlide(this);
                 }
             });
         }
@@ -817,6 +910,9 @@
      */
     function runPageTick() {
         state.GL_pageTick = null;
+
+        // New content usually means Instagram unmounted older posts: release them.
+        pruneDetachedSlides();
 
         if (pageQueue.posts) {
             pageQueue.posts = false;
@@ -3027,7 +3123,7 @@
             const $target = $(selector);
             $target.find('a').remove();
             $target.append('<p id="_SNLOAD">' + message + '</p>');
-            $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct').prop('disabled', true);
+            $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct, .IG_POPUP_DIG #batch_download_thumbnail').prop('disabled', true);
 
             let result = await getPostMediaWithProvider(postURL);
             let resource = filterResourceData(result.data);
@@ -3100,7 +3196,7 @@
                 }
                 // Video
                 else {
-                    $target.append(`<a media-id="${resource.pk}" datetime="${resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${resource.video_versions[0].url}"><img width="100" src="${resource.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
+                    $target.append(`<a media-id="${resource.pk}" datetime="${resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${resource.video_versions[0].url}"><img width="100" src="${resource.image_versions2?.candidates?.[0]?.url || ''}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
                 }
             }
 
@@ -3125,7 +3221,7 @@
         catch (err) {
             logger('createMediaListDOM', err);
             $("#_SNLOAD").remove();
-            $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct').prop('disabled', false);
+            $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct, .IG_POPUP_DIG #batch_download_thumbnail').prop('disabled', false);
             return 0;
         }
     }
@@ -6995,16 +7091,15 @@
         return new Promise((resolve, reject) => {
             if (!postPath) reject("NOPATH");
             const api = buildGraphQLData(
-                '39422285384081769',
+                '30469030499366397',
                 {
                     "shortcode": postPath,
-                    "__relay_internal__pv__PolarisShortDramaEnabledrelayprovider": true,
-                    "__relay_internal__pv__PolarisThreadsStyleCommentsEnabledrelayprovider": false,
-                    "__relay_internal__pv__PolarisMultiCaptionCarouselEnabledrelayprovider": true
+                    "__relay_internal__pv__PolarisLinksInMediaEnabledrelayprovider": true
                 },
-                'PolarisPostRootQuery',
-                'comet.igweb.PolarisFeedRoute',
-                'xdt_api__v1__media__shortcode__web_info'
+                'PolarisPostActionLoadPostQueryShortcodeQuery',
+                'comet.igweb.PolarisProfilePostsTabRoute',
+                null,
+                true
             );
 
             GM_xmlhttpRequest({
@@ -7033,10 +7128,11 @@
     }
 
 
-    function buildGraphQLData(docId, variables, friendlyName, crn, rootName) {
+    function buildGraphQLData(docId, variables, friendlyName, crn, rootName, isAPI = false) {
         const siteData = getSiteData();
         const hasteData = getHasteBitMapParams();
-        logger('buildGraphQLData', { docId, variables, friendlyName, crn, rootName, siteData, hasteData });
+
+        logger('buildGraphQLData', { docId, variables, friendlyName, crn, rootName, siteData, hasteData, nonce: getEntryNonce() });
 
         let body = {
             av: getCookie('ds_user_id') || '0',
@@ -7080,7 +7176,8 @@
             'X-Fb-Friendly-Name': friendlyName,
             'X-Fb-Lsd': getLSD(),
             'X-Bloks-Version-ID': getBloks(),
-            'X-Asbd-ID': '359341'
+            'X-Asbd-ID': '359341',
+            'X-Fb-Entry-Nonce': getEntryNonce()
         };
 
         if (rootName) {
@@ -7094,7 +7191,7 @@
         }
 
         return {
-            url: new URL('/graphql/query', window.location.origin).href,
+            url: new URL(isAPI ? '/api/graphql' : '/graphql/query', window.location.origin).href,
             body: formData,
             headers
         };
@@ -7266,6 +7363,27 @@
 
         const siteData = result ? findConfig(JSON.parse(result), "SiteData") : null;
         return siteData;
+    }
+
+    /**
+     * getEntryNonce
+     * @description Get Instagram Entry Nonce.
+     *
+     * @return {?string}
+     */
+    function getEntryNonce() {
+        let result = null;
+        $('script[type="application/json"][id="envjson"]').each(function () {
+            const regexp = /"sjsNonce":"([0-9a-z_-]+)"/i;
+            const $this = $(this);
+            const text = $this.text();
+            const matcher = text.match(regexp);
+            if (matcher != null && result == null) {
+                result = matcher[1];
+            }
+        })
+
+        return result;;
     }
 
     /**
@@ -9388,6 +9506,8 @@
         $body.off('.igHelperPost');
         state.bodyEventsRegistered = false;
 
+        removeImageViewer();
+
         $('.button_wrapper').remove();
         $('.IG_DWPROFILE, .IG_DWPROFILE, .IG_DWSTORY, .IG_DWSTORY_ALL, .IG_DWSTORY_THUMBNAIL, .IG_DWSTORY_TAGGED_PROFILES, .IG_DWSTORY_POSITION, .IG_DWNEWTAB, .IG_DWHISTORY, .IG_DWHISTORY_ALL, .IG_DWHINEWTAB, .IG_DWHISTORY_THUMBNAIL, .IG_DWHISTORY_POSITION, .IG_REELS, .IG_REELS_NEWTAB, .IG_REELS_THUMBNAIL').remove();
         restoreMarkedContainers();
@@ -9435,16 +9555,21 @@
      */
     function logger(...messages) {
         var dd = new Date();
+        // Sanitize once and reuse it for console.log() too: the browser console keeps
+        // its arguments alive even with DevTools closed, so raw jQuery/DOM arguments
+        // would retain detached Instagram trees (e.g. feed posts that were unmounted).
+        const content = messages.map(sanitizeForLog);
+
         state.GL_logger.push({
             time: dd.getTime(),
-            content: messages.map(sanitizeForLog)
+            content
         });
 
         if (state.GL_logger.length > 200) {
             state.GL_logger.splice(0, state.GL_logger.length - 200);
         }
 
-        console.log(`[${dd.toISOString()}]`, ...messages);
+        console.log(`[${dd.toISOString()}]`, ...content);
     }
 
     /**
@@ -9627,6 +9752,21 @@
     // }
 
     /**
+     * getPopupVideoLinks
+     * @description Returns the video resource links in the popup dialog, i.e. the
+     *              links that have a video thumbnail button next to them.
+     *
+     * @param {string|JQuery} [root='.IG_POPUP_DIG'] - Selector or jQuery object for the popup root.
+     * @return {JQuery}
+     */
+    function getPopupVideoLinks(root = '.IG_POPUP_DIG') {
+        const $root = (typeof root === 'string') ? $(root) : root;
+        return $root.find('.IG_POPUP_DIG_BODY a[data-needed="direct"]').filter(function () {
+            return $(this).siblings('.videoThumbnail').length > 0;
+        });
+    }
+
+    /**
      * updatePopupSelectionSummary
      * @description Updates selection summary text and dynamically manages the
      *              enabled/disabled states of the batch download buttons in the popup dialog.
@@ -9645,6 +9785,11 @@
 
         $root.find('#batch_download_direct').prop('disabled', isLoading || total === 0);
         $root.find('#batch_download_selected').prop('disabled', isLoading || selected === 0);
+
+        const videoTotal = getPopupVideoLinks($root).length;
+        $root.find('#batch_download_thumbnail')
+            .toggle(videoTotal > 0)
+            .prop('disabled', isLoading || videoTotal === 0);
 
         const $titleCheckbox = $root.find('.IG_POPUP_DIG_TITLE .checkbox');
         const $countSpan = $titleCheckbox.find('.item-count');
@@ -9686,6 +9831,7 @@
             const $btnGroup = $title.find('> div#button_group');
             $btnGroup.append(`<button id="batch_download_selected" disabled data-ih-locale="BATCH_DOWNLOAD_SELECTED">${_i18n('BATCH_DOWNLOAD_SELECTED')}</button>`);
             $btnGroup.append(`<button id="batch_download_direct" disabled data-ih-locale="BATCH_DOWNLOAD_DIRECT">${_i18n('BATCH_DOWNLOAD_DIRECT')}</button>`);
+            $btnGroup.append(`<button id="batch_download_thumbnail" disabled style="display: none;" data-ih-locale="BATCH_DOWNLOAD_THUMBNAIL">${_i18n('BATCH_DOWNLOAD_THUMBNAIL')}</button>`);
             $title.append(`<label class="checkbox"><input value="yes" type="checkbox" /><span data-ih-locale="ALL_CHECK">${_i18n('ALL_CHECK')}</span><span class="item-count"></span></label>`);
         }
     }
@@ -10552,9 +10698,13 @@
     }
 
     var detectMovingViewerTimer = null;
+    // Pathname the image viewer was opened on (null while it is closed); used by
+    // handleRouteChange() to close the viewer when the user navigates away.
+    var imageViewerPathname = null;
 
     function openImageViewer(imageUrl) {
         removeImageViewer();
+    	imageViewerPathname = location.pathname;
 
         $body.append(
             `<div id="imageViewer">
@@ -10752,6 +10902,8 @@
 
     function removeImageViewer() {
         clearInterval(detectMovingViewerTimer);
+        detectMovingViewerTimer = null;
+        imageViewerPathname = null;
         $('#imageViewer').remove();
         $(document).off('mousemove.igHelper');
     }
@@ -10947,12 +11099,24 @@
     }
 
     /**
+     * translationCache
+     * @description Result of translateText(). Rebuilding it sorts and joins every
+     *              translation, and _i18n() is called several times per post, so it
+     *              is built once and reset (set to null) whenever state.locale changes.
+     */
+    let translationCache = null;
+
+    /**
      * translateText
      * @description i18n translation text.
      *
      * @return {void}
      */
     function translateText() {
+        if (translationCache) {
+            return translationCache;
+        }
+
         var eLocale = {
             "en-US": {
                 "NOTICE_UPDATE_TITLE": "Wololo! New version released.",
@@ -10979,6 +11143,7 @@
                 "SELECTED_COUNT_PLURAL": "%COUNT% selected",
                 "BATCH_DOWNLOAD_SELECTED": "Download Selected Resources",
                 "BATCH_DOWNLOAD_DIRECT": "Download All Resources",
+                "BATCH_DOWNLOAD_THUMBNAIL": "Download All Video Thumbnails",
                 "IMG": "Image",
                 "VID": "Video",
                 "DW": "Download",
@@ -11100,6 +11265,7 @@
             });
         }
 
+        translationCache = result;
         return result;
     }
 
@@ -11412,9 +11578,14 @@
             openNewTab(replaceSameOriginHost($linkA.data('href')));
         });
 
-        $body.on('click', '.IG_POPUP_DIG_BODY .videoThumbnail', function () {
-            const $this = $(this);
-            const $linkA = $this.parent().children('a');
+        /**
+         * downloadPopupVideoThumbnail
+         * @description Download the thumbnail of a video resource in the popup dialog.
+         *
+         * @param  {JQuery}  $linkA - The resource link element (a[data-needed="direct"])
+         * @return {Promise}
+         */
+        function downloadPopupVideoThumbnail($linkA) {
             let timestamp = new Date().getTime();
 
             if (USER_SETTING.RENAME_PUBLISH_DATE && $linkA.attr('datetime')) {
@@ -11429,18 +11600,17 @@
 
                 if (cached) {
                     logger("[Restore Cached postThumbnail]", mediaId || postPath);
-                    saveFiles(cached, {
+                    return saveFiles(cached, {
                         username: $linkA.data('username'),
                         sourceType: 'thumbnail',
                         timestamp,
                         filetype: 'jpg',
                         shortcode: postPath
                     });
-                    return;
                 }
             }
 
-            saveFiles(
+            return saveFiles(
                 $linkA.find('img').first().attr('src'),
                 {
                     username: $linkA.data('username'),
@@ -11449,6 +11619,10 @@
                     filetype: 'jpg',
                     shortcode: postPath
                 });
+        }
+
+        $body.on('click', '.IG_POPUP_DIG_BODY .videoThumbnail', function () {
+            downloadPopupVideoThumbnail($(this).parent().children('a'));
         });
 
         // Running if user left-click download icon in stories
@@ -11602,6 +11776,7 @@
             else {
                 getTranslationText(state.lang).then((res) => {
                     state.locale[state.lang] = res;
+                    translationCache = null;
                     repaintingTranslations();
                     registerMenuCommand();
                 }).catch((err) => {
@@ -11619,6 +11794,36 @@
             });
 
             batchDownloadPostFiles(links);
+        });
+
+        $body.on('click', '.IG_POPUP_DIG_TITLE #batch_download_thumbnail', async function () {
+            if ($('.IG_POPUP_DIG #_SNLOAD').length > 0) return;
+
+            const $button = $(this);
+            const $videoLinks = getPopupVideoLinks();
+            const totalLen = $videoLinks.length;
+            if (totalLen === 0) return;
+
+            $button.prop('disabled', true);
+            setDownloadProgress(0, totalLen);
+
+            try {
+                let index = 0;
+                for (const element of $videoLinks) {
+                    try {
+                        await downloadPopupVideoThumbnail($(element));
+                    } catch (err) {
+                        console.error('batch_download_thumbnail failed:', err, element?.dataset?.href);
+                    }
+
+                    index++;
+                    setDownloadProgress(index, totalLen);
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+            }
+            finally {
+                updatePopupSelectionSummary();
+            }
         });
 
         registerPerformanceObserver();

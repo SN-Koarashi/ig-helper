@@ -1,6 +1,7 @@
 import {
     state, checkInterval, USER_SETTING, ROUTE_MAX_RETRIES, postContexts,
-    pageQueue
+    pageQueue,
+    observedSlides
 } from "./settings";
 import {
     logger, checkingScriptUpdate, restoreMarkedContainers, toggleVolumeSilder,
@@ -14,6 +15,7 @@ import { onProfileAvatar, skipSharedWithYouDialog } from "./functions/profile";
 import { onHighlightsStory, onHighlightsStoryThumbnail, getHighlightsStoryUsername } from "./functions/highlight";
 import { onStory, onStoryThumbnail } from "./functions/story";
 import { setStoryTaggedProfilesButton } from "./functions/storyTaggedProfiles";
+import { removeImageViewer } from "./utils/image_viewer";
 /*! ESLINT IMPORT END !*/
 
 /*******************************/
@@ -32,6 +34,30 @@ import { setStoryTaggedProfilesButton } from "./functions/storyTaggedProfiles";
 export function scheduleRouteCheck(delay = 0, attempt = 0) {
     clearTimeout(state.GL_routeTimer);
     state.GL_routeTimer = setTimeout(() => handleRouteChange(attempt), delay);
+}
+
+/**
+ * scheduleRouteCheckWhenVisible
+ * @description Run a fresh route check the next time the tab becomes visible,
+ *              instead of polling while it is hidden (e.g. a tab restored in the
+ *              background at browser startup, where Instagram may keep its splash
+ *              screen up for a long time). Registers at most one listener.
+ *
+ * @return {void}
+ */
+export function scheduleRouteCheckWhenVisible() {
+    if (state.GL_waitingForVisible) return;
+    state.GL_waitingForVisible = true;
+
+    const onVisible = () => {
+        if (document.hidden) return;
+
+        document.removeEventListener('visibilitychange', onVisible);
+        state.GL_waitingForVisible = false;
+        scheduleRouteCheck();
+    };
+
+    document.addEventListener('visibilitychange', onVisible);
 }
 
 /**
@@ -90,10 +116,26 @@ export function initRouteWatcher() {
  * @return {void}
  */
 function handleRouteChange(attempt) {
+    // The image viewer belongs to the page it was opened on: close it as soon as
+    // the pathname changes (back/forward, SPA navigation), just like the injected
+    // buttons. Query-only changes (e.g. ?img_index= on a carousel) keep it open.
+    // Done before any early return below, so excluded routes are covered too.
+    if (state.imageViewerPathname && state.imageViewerPathname !== location.pathname) {
+        removeImageViewer();
+    }
+
     // page still loading: check again shortly
+    // Bounded like the retry at the end of this function; a hidden tab (or one
+    // that ran out of retries) waits for the tab to become visible instead.
     if ($('div#splash-screen').length > 0 && !$('div#splash-screen').is(':hidden')) {
         state.pageLoaded = false;
-        scheduleRouteCheck(checkInterval, attempt + 1);
+
+        if (!document.hidden && attempt < ROUTE_MAX_RETRIES) {
+            scheduleRouteCheck(checkInterval, attempt + 1);
+        }
+        else {
+            scheduleRouteCheckWhenVisible();
+        }
         return;
     }
 
@@ -122,6 +164,8 @@ function handleRouteChange(attempt) {
     //if ((state.currentURL != location.href || !state.firstStarted || !state.pageLoaded) && $('section .html-div').length && !$('[data-visualcompletion="loading-state"]').length) {
     const needsRun = (state.currentURL != location.href || !state.firstStarted || !state.pageLoaded);
 
+    // 'section .html-div' only appears once the splash screen (with the IG logo) is gone,
+    // so it signals that the page has finished loading
     if (needsRun && $('section .html-div').length) {
         logger('Route handler', 'triggering');
 
@@ -145,6 +189,14 @@ function handleRouteChange(attempt) {
 
         state.firstStarted = true;
         state.currentURL = location.href;
+
+        // Non-existent profile page: its 'section main > div' has an inline style attribute,
+        // so there is nothing to hook onto.
+        if (!$('section main > div:not([style])').length) {
+            logger('Route handler', 'nothing to hook onto, stopped');
+            state.GL_referrer = location.pathname;
+            return;
+        }
 
         // Auto-skip "X shared this with you" dialog on any ?igsh= link
         if (USER_SETTING.SKIP_SHARED_WITH_YOU_DIALOG && window.location.search.includes("igsh")) {
@@ -359,6 +411,37 @@ function getResourceObserver() {
 export function cleanupPostObservers() {
     state.resourceObserver?.disconnect();
     state.resourceObserver = null;
+    observedSlides.clear();
+}
+
+/**
+ * observeSlide
+ * @description Register an element on the shared resource observer, once.
+ *
+ * @param  {HTMLElement}  element
+ * @return {void}
+ */
+export function observeSlide(element) {
+    if (observedSlides.has(element)) return;
+
+    observedSlides.add(element);
+    getResourceObserver().observe(element);
+}
+
+/**
+ * pruneDetachedSlides
+ * @description Stop observing elements that Instagram removed from the DOM
+ *              without the shared resource observer noticing it (see observedSlides).
+ *
+ * @return {void}
+ */
+export function pruneDetachedSlides() {
+    for (const element of observedSlides) {
+        if (!element.isConnected) {
+            state.resourceObserver?.unobserve(element);
+            observedSlides.delete(element);
+        }
+    }
 }
 
 /**
@@ -374,6 +457,7 @@ function onPostResourceVisible(entries) {
         // Instagram removed this slide from the DOM: stop observing it
         if (!entry.target.isConnected) {
             state.resourceObserver?.unobserve(entry.target);
+            observedSlides.delete(entry.target);
             return;
         }
 
@@ -457,7 +541,6 @@ export function observePostSlides(postElement) {
     if (!context) return;
 
     const { $mainElement, $childElement } = context;
-    const observer = getResourceObserver();
 
     let $triggeredTarget = null;
     // first onload
@@ -468,7 +551,7 @@ export function observePostSlides(postElement) {
         // Carousel layout: observe all slide items directly
         $slides.each(function () {
             if ($(this).find('video').length > 0 || $(this).find('img').length > 0) {
-                observer.observe(this);
+                observeSlide(this);
             }
         });
     } else {
@@ -502,7 +585,7 @@ export function observePostSlides(postElement) {
                 }
 
                 $triggeredTarget = $targetNode;
-                observer.observe(this);
+                observeSlide(this);
             }
         });
     }
@@ -533,6 +616,9 @@ function rearmProcessedPosts() {
  */
 function runPageTick() {
     state.GL_pageTick = null;
+
+    // New content usually means Instagram unmounted older posts: release them.
+    pruneDetachedSlides();
 
     if (pageQueue.posts) {
         pageQueue.posts = false;

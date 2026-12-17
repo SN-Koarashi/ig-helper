@@ -4,6 +4,8 @@ import { getUserId } from "./api";
 import { getImageFromCache, mediaIdFromURL } from "./image_cache";
 import { idToShortcode, registerPostClickHandlers } from "../functions/post";
 import { cleanupPostObservers, stopAllObservers, scheduleRouteCheck } from "../timer";
+import { getBestCandidateUrl } from "../functions/highlight";
+import { removeImageViewer } from "./image_viewer";
 /*! ESLINT IMPORT END !*/
 
 const HASTE_BITMAP_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
@@ -152,6 +154,27 @@ export function getSiteData() {
 
     const siteData = result ? findConfig(JSON.parse(result), "SiteData") : null;
     return siteData;
+}
+
+/**
+ * getEntryNonce
+ * @description Get Instagram Entry Nonce.
+ *
+ * @return {?string}
+ */
+export function getEntryNonce() {
+    let result = null;
+    $('script[type="application/json"][id="envjson"]').each(function () {
+        const regexp = /"sjsNonce":"([0-9a-z_-]+)"/i;
+        const $this = $(this);
+        const text = $this.text();
+        const matcher = text.match(regexp);
+        if (matcher != null && result == null) {
+            result = matcher[1];
+        }
+    })
+
+    return result;;
 }
 
 /**
@@ -2274,6 +2297,8 @@ export function reloadScript() {
     $body.off('.igHelperPost');
     state.bodyEventsRegistered = false;
 
+    removeImageViewer();
+
     $('.button_wrapper').remove();
     $('.IG_DWPROFILE, .IG_DWPROFILE, .IG_DWSTORY, .IG_DWSTORY_ALL, .IG_DWSTORY_THUMBNAIL, .IG_DWSTORY_TAGGED_PROFILES, .IG_DWSTORY_POSITION, .IG_DWNEWTAB, .IG_DWHISTORY, .IG_DWHISTORY_ALL, .IG_DWHINEWTAB, .IG_DWHISTORY_THUMBNAIL, .IG_DWHISTORY_POSITION, .IG_REELS, .IG_REELS_NEWTAB, .IG_REELS_THUMBNAIL').remove();
     restoreMarkedContainers();
@@ -2321,16 +2346,21 @@ function sanitizeForLog(item) {
  */
 export function logger(...messages) {
     var dd = new Date();
+    // Sanitize once and reuse it for console.log() too: the browser console keeps
+    // its arguments alive even with DevTools closed, so raw jQuery/DOM arguments
+    // would retain detached Instagram trees (e.g. feed posts that were unmounted).
+    const content = messages.map(sanitizeForLog);
+
     state.GL_logger.push({
         time: dd.getTime(),
-        content: messages.map(sanitizeForLog)
+        content
     });
 
     if (state.GL_logger.length > 200) {
         state.GL_logger.splice(0, state.GL_logger.length - 200);
     }
 
-    console.log(`[${dd.toISOString()}]`, ...messages);
+    console.log(`[${dd.toISOString()}]`, ...content);
 }
 
 /**
@@ -2513,6 +2543,21 @@ export function getCookie(name) {
 // }
 
 /**
+ * getPopupVideoLinks
+ * @description Returns the video resource links in the popup dialog, i.e. the
+ *              links that have a video thumbnail button next to them.
+ *
+ * @param {string|JQuery} [root='.IG_POPUP_DIG'] - Selector or jQuery object for the popup root.
+ * @return {JQuery}
+ */
+export function getPopupVideoLinks(root = '.IG_POPUP_DIG') {
+    const $root = (typeof root === 'string') ? $(root) : root;
+    return $root.find('.IG_POPUP_DIG_BODY a[data-needed="direct"]').filter(function () {
+        return $(this).siblings('.videoThumbnail').length > 0;
+    });
+}
+
+/**
  * updatePopupSelectionSummary
  * @description Updates selection summary text and dynamically manages the
  *              enabled/disabled states of the batch download buttons in the popup dialog.
@@ -2531,6 +2576,11 @@ export function updatePopupSelectionSummary(root = '.IG_POPUP_DIG') {
 
     $root.find('#batch_download_direct').prop('disabled', isLoading || total === 0);
     $root.find('#batch_download_selected').prop('disabled', isLoading || selected === 0);
+
+    const videoTotal = getPopupVideoLinks($root).length;
+    $root.find('#batch_download_thumbnail')
+        .toggle(videoTotal > 0)
+        .prop('disabled', isLoading || videoTotal === 0);
 
     const $titleCheckbox = $root.find('.IG_POPUP_DIG_TITLE .checkbox');
     const $countSpan = $titleCheckbox.find('.item-count');

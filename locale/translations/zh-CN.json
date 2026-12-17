@@ -23,6 +23,7 @@
     "SELECTED_COUNT_PLURAL": "已选择 %COUNT% 项",
     "BATCH_DOWNLOAD_SELECTED": "下载已选资源",
     "BATCH_DOWNLOAD_DIRECT": "下载全部资源",
+    "BATCH_DOWNLOAD_THUMBNAIL": "下载全部视频缩略图",
     "IMG": "图片",
     "VID": "视频",
     "DW": "下载",

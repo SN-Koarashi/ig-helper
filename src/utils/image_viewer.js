@@ -1,10 +1,11 @@
-import { $body, SVG } from "../settings";
+import { $body, state, SVG } from "../settings";
 /*! ESLINT IMPORT END !*/
 
 var detectMovingViewerTimer = null;
 
 export function openImageViewer(imageUrl) {
     removeImageViewer();
+    state.imageViewerPathname = location.pathname;
 
     $body.append(
         `<div id="imageViewer">
@@ -202,6 +203,8 @@ export function openImageViewer(imageUrl) {
 
 export function removeImageViewer() {
     clearInterval(detectMovingViewerTimer);
+    detectMovingViewerTimer = null;
+    state.imageViewerPathname = null;
     $('#imageViewer').remove();
     $(document).off('mousemove.igHelper');
 }

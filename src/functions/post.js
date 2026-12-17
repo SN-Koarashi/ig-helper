@@ -976,7 +976,7 @@ export async function createMediaListDOM(postURL, selector, message) {
         const $target = $(selector);
         $target.find('a').remove();
         $target.append('<p id="_SNLOAD">' + message + '</p>');
-        $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct').prop('disabled', true);
+        $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct, .IG_POPUP_DIG #batch_download_thumbnail').prop('disabled', true);
 
         let result = await getPostMediaWithProvider(postURL);
         let resource = filterResourceData(result.data);
@@ -1049,7 +1049,7 @@ export async function createMediaListDOM(postURL, selector, message) {
             }
             // Video
             else {
-                $target.append(`<a media-id="${resource.pk}" datetime="${resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${resource.video_versions[0].url}"><img width="100" src="${resource.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
+                $target.append(`<a media-id="${resource.pk}" datetime="${resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${resource.video_versions[0].url}"><img width="100" src="${resource.image_versions2?.candidates?.[0]?.url || ''}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
             }
         }
 
@@ -1074,7 +1074,7 @@ export async function createMediaListDOM(postURL, selector, message) {
     catch (err) {
         logger('createMediaListDOM', err);
         $("#_SNLOAD").remove();
-        $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct').prop('disabled', false);
+        $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct, .IG_POPUP_DIG #batch_download_thumbnail').prop('disabled', false);
         return 0;
     }
 }

@@ -154,6 +154,7 @@ export var state = {
     GL_storyDebounce: null,
     GL_routeTimer: null,
     GL_routeWatchdog: null,
+    GL_waitingForVisible: false,
     GL_dialogTimer: null,
     GL_profileTimer: null,
     GL_reelsTimer: null,
@@ -179,7 +180,17 @@ export var state = {
      *              per-post IntersectionObserver + MutationObserver pairs, which kept
      *              detached posts alive while scrolling through a long feed.
      */
-    resourceObserver: null
+    resourceObserver: null,
+    /**
+     * translationCache
+     * @description Result of translateText(). Rebuilding it sorts and joins every
+     *              translation, and _i18n() is called several times per post, so it
+     *              is built once and reset (set to null) whenever state.locale changes.
+     */
+    translationCache: null,
+    // Pathname the image viewer was opened on (null while it is closed); used by
+    // handleRouteChange() to close the viewer when the user navigates away.
+    imageViewerPathname: null
 };
 
 // Observer state (module scope so it exists before the first route check)
@@ -193,6 +204,16 @@ export const ROUTE_MAX_RETRIES = 120; // ~30s at checkInterval
  *              from the feed.
  */
 export const postContexts = new WeakMap();
+
+/**
+ * observedSlides
+ * @description Elements currently registered on the shared resource observer.
+ *              Instagram can unmount a post while it is off-screen; the observer
+ *              then never fires a callback for it (its intersection state does
+ *              not change), so it would stay observed, and retained, until the
+ *              next route change. pruneDetachedSlides() releases those elements.
+ */
+export const observedSlides = new Set();
 
 // Work queued by the page observer, flushed once per tick.
 export const pageQueue = {
