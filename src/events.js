@@ -121,7 +121,7 @@ $(function () {
             e.preventDefault();
         }
 
-        // Hot key [Alt+W] to open/close the key settings dialog - use custom keycode if enabled, fallback to default Alt+C(67)
+        // Hot key [Alt+C] to open/close the hotkey settings dialog - use custom keycode if enabled, fallback to default Alt+C(67)
         let keySettingsHotkeyKeyCode = state.keySettingsHotkeyKeyCode || 67;
         if (e.altKey && e.which == keySettingsHotkeyKeyCode) {
             const $popup = $('.IG_POPUP_DIG');
@@ -140,8 +140,9 @@ $(function () {
             e.preventDefault();
         }
 
-        // Hot key [Alt+R] to reload script (fixed, not customizable)
-        if (e.which == '82' && e.altKey) {
+        // Hot key [Alt+R] to reload script - use custom keycode if enabled, fallback to default Alt+R(82)
+        let reloadScriptKeyCode = state.reloadScriptHotkeyKeyCode || 82;
+        if (e.altKey && e.which == reloadScriptKeyCode) {
             reloadScript();
             e.preventDefault();
         }

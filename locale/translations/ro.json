@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "Setări privind preferințele",
     "HOTKEY_KEY_SETTINGS_KEY": "Setări pentru taste rapide",
     "HOTKEY_DOWNLOAD_STORY_KEY": "Descarcă storyul",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "Reîncarcă scriptul",
     "HOTKEY_CONFLICT_WARNING": "Această tastă rapidă poate intra în conflict cu alte setări.",
     "HOTKEY_RESET": "Resetează",
     "RENAME_FORMAT_TITLE": "Formatul de redenumire a fișierelor",

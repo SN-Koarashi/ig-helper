@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "Impostazioni preferenze",
     "HOTKEY_KEY_SETTINGS_KEY": "Impostazioni scorciatoie da tastiera",
     "HOTKEY_DOWNLOAD_STORY_KEY": "Scarica storia",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "Ricarica script",
     "HOTKEY_CONFLICT_WARNING": "Questa scorciatoia da tastiera potrebbe entrare in conflitto con altre impostazioni.",
     "HOTKEY_RESET": "Reimposta",
     "RENAME_FORMAT_TITLE": "Formato di rinomina dei file",

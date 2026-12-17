@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "Настройки предпочтений",
     "HOTKEY_KEY_SETTINGS_KEY": "Настройки горячих клавиш",
     "HOTKEY_DOWNLOAD_STORY_KEY": "Скачать историю",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "Перезагрузить скрипт",
     "HOTKEY_CONFLICT_WARNING": "Эта горячая клавиша может конфликтовать с другими настройками.",
     "HOTKEY_RESET": "Сброс",
     "RENAME_FORMAT_TITLE": "Формат переименования файлов",

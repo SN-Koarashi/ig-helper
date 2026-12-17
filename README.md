@@ -31,10 +31,14 @@
 <img src="https://i.imgur.com/tSSsl5K.gif" />
 
 ## 📌 Hot keys
+Defaults are listed below. All except `ALT+Q` can be changed in the Hotkey Settings window (`ALT+C`).
+
 - `ALT+Q` - Close pop-up window
-- `ALT+W` - Open the settings menu
+- `ALT+W` - Open/close the settings menu
+- `ALT+C` - Open/close the hotkey settings menu
 - `ALT+Z` - Open the debug menu
 - `ALT+S` - Download resource in story page
+- `ALT+R` - Reload script
 
 ## 📢 Developer Statement
 1. All code development and testing are based on the Chrome browser and the extension Tampermonkey.

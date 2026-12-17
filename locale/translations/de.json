@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "Voreinstellungen",
     "HOTKEY_KEY_SETTINGS_KEY": "Tastenkürzel-Einstellungen",
     "HOTKEY_DOWNLOAD_STORY_KEY": "Story herunterladen",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "Skript neu laden",
     "HOTKEY_CONFLICT_WARNING": "Dieses Tastenkürzel kann mit anderen Einstellungen in Konflikt stehen.",
     "HOTKEY_RESET": "Zurücksetzen",
     "RENAME_FORMAT_TITLE": "Dateiumbenennungsformat",

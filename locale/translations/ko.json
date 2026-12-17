@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "환경 설정",
     "HOTKEY_KEY_SETTINGS_KEY": "단축키 설정",
     "HOTKEY_DOWNLOAD_STORY_KEY": "스토리 다운로드",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "스크립트 다시 불러오기",
     "HOTKEY_CONFLICT_WARNING": "이 단축키는 다른 설정과 충돌할 수 있습니다.",
     "HOTKEY_RESET": "초기화",
     "RENAME_FORMAT_TITLE": "파일 이름 형식",

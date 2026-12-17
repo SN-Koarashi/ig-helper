@@ -168,6 +168,7 @@ export var state = {
     settingsHotkeyKeyCode: (GM_getValue('G_HOTKEY_SETTINGS_KEYCODE')) ? GM_getValue('G_HOTKEY_SETTINGS_KEYCODE') : 87,
     keySettingsHotkeyKeyCode: (GM_getValue('G_HOTKEY_KEY_SETTINGS_KEYCODE')) ? GM_getValue('G_HOTKEY_KEY_SETTINGS_KEYCODE') : 67,
     downloadStoryHotkeyKeyCode: (GM_getValue('G_HOTKEY_DOWNLOAD_STORY_KEYCODE')) ? GM_getValue('G_HOTKEY_DOWNLOAD_STORY_KEYCODE') : 83,
+    reloadScriptHotkeyKeyCode: (GM_getValue('G_HOTKEY_RELOAD_SCRIPT_KEYCODE')) ? GM_getValue('G_HOTKEY_RELOAD_SCRIPT_KEYCODE') : 82,
     /**
      * resourceObserver
      * @description A single IntersectionObserver shared by all posts. It replaces the

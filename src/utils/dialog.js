@@ -120,6 +120,7 @@ export function showHotkeySetting() {
         { value: '75', label: 'Alt+K' },
         { value: '67', label: 'Alt+C' },
         { value: '83', label: 'Alt+S' },
+        { value: '82', label: 'Alt+R' },
         { value: '192', label: 'Alt+~' },
         { value: '49', label: 'Alt+1' },
         { value: '50', label: 'Alt+2' },
@@ -133,6 +134,7 @@ export function showHotkeySetting() {
         { name: 'HOTKEY_KEY_SETTINGS', key: 'HOTKEY_KEY_SETTINGS_KEY', stateKey: 'keySettingsHotkeyKeyCode', storageKey: 'G_HOTKEY_KEY_SETTINGS_KEYCODE', defaultKeyCode: 67 },
         { name: 'HOTKEY_DEBUG', key: 'HOTKEY_DEBUG_KEY', stateKey: 'debugHotkeyKeyCode', storageKey: 'G_HOTKEY_DEBUG_KEYCODE', defaultKeyCode: 90 },
         { name: 'HOTKEY_DOWNLOAD_STORY', key: 'HOTKEY_DOWNLOAD_STORY_KEY', stateKey: 'downloadStoryHotkeyKeyCode', storageKey: 'G_HOTKEY_DOWNLOAD_STORY_KEYCODE', defaultKeyCode: 83 },
+        { name: 'HOTKEY_RELOAD_SCRIPT', key: 'HOTKEY_RELOAD_SCRIPT_KEY', stateKey: 'reloadScriptHotkeyKeyCode', storageKey: 'G_HOTKEY_RELOAD_SCRIPT_KEYCODE', defaultKeyCode: 82 },
     ];
 
     function checkHotkeyConflict(keyCode, excludeStateKey) {

@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "Paramètres de préférences",
     "HOTKEY_KEY_SETTINGS_KEY": "Paramètres des raccourcis clavier",
     "HOTKEY_DOWNLOAD_STORY_KEY": "Télécharger la story",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "Recharger le script",
     "HOTKEY_CONFLICT_WARNING": "Ce raccourci clavier peut entrer en conflit avec d'autres paramètres.",
     "HOTKEY_RESET": "Réinitialiser",
     "RENAME_FORMAT_TITLE": "Format de renommage des fichiers",

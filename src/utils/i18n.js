@@ -120,6 +120,7 @@ export function translateText() {
             "HOTKEY_SETTINGS_KEY": "Preference Settings",
             "HOTKEY_KEY_SETTINGS_KEY": "Hotkey Settings",
             "HOTKEY_DOWNLOAD_STORY_KEY": "Download Story",
+            "HOTKEY_RELOAD_SCRIPT_KEY": "Reload Script",
             "HOTKEY_CONFLICT_WARNING": "This hotkey may conflict with other settings.",
             "HOTKEY_RESET": "Reset",
             "RENAME_FORMAT_TITLE": "File Rename Format",

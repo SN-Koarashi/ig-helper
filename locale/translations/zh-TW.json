@@ -103,6 +103,7 @@
     "HOTKEY_SETTINGS_KEY": "偏好設定",
     "HOTKEY_KEY_SETTINGS_KEY": "快捷鍵設定",
     "HOTKEY_DOWNLOAD_STORY_KEY": "下載限時動態",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "重新載入腳本",
     "HOTKEY_CONFLICT_WARNING": "此快捷鍵可能與其他設定衝突。",
     "HOTKEY_RESET": "重置",
     "RENAME_FORMAT_TITLE": "檔案重新命名格式",

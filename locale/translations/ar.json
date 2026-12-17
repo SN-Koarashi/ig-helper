@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "إعدادات التفضيلات",
     "HOTKEY_KEY_SETTINGS_KEY": "إعدادات مفاتيح الاختصار",
     "HOTKEY_DOWNLOAD_STORY_KEY": "تنزيل القصة",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "إعادة تحميل السكربت",
     "HOTKEY_CONFLICT_WARNING": "قد يتعارض مفتاح الاختصار هذا مع إعدادات أخرى.",
     "HOTKEY_RESET": "إعادة تعيين",
     "RENAME_FORMAT_TITLE": "تنسيق إعادة تسمية الملفات",

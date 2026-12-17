@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.5.3
+// @version            5.5.4
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -239,6 +239,7 @@
         settingsHotkeyKeyCode: (GM_getValue('G_HOTKEY_SETTINGS_KEYCODE')) ? GM_getValue('G_HOTKEY_SETTINGS_KEYCODE') : 87,
         keySettingsHotkeyKeyCode: (GM_getValue('G_HOTKEY_KEY_SETTINGS_KEYCODE')) ? GM_getValue('G_HOTKEY_KEY_SETTINGS_KEYCODE') : 67,
         downloadStoryHotkeyKeyCode: (GM_getValue('G_HOTKEY_DOWNLOAD_STORY_KEYCODE')) ? GM_getValue('G_HOTKEY_DOWNLOAD_STORY_KEYCODE') : 83,
+        reloadScriptHotkeyKeyCode: (GM_getValue('G_HOTKEY_RELOAD_SCRIPT_KEYCODE')) ? GM_getValue('G_HOTKEY_RELOAD_SCRIPT_KEYCODE') : 82,
         /**
          * resourceObserver
          * @description A single IntersectionObserver shared by all posts. It replaces the
@@ -10037,6 +10038,7 @@
             { value: '75', label: 'Alt+K' },
             { value: '67', label: 'Alt+C' },
             { value: '83', label: 'Alt+S' },
+            { value: '82', label: 'Alt+R' },
             { value: '192', label: 'Alt+~' },
             { value: '49', label: 'Alt+1' },
             { value: '50', label: 'Alt+2' },
@@ -10050,6 +10052,7 @@
             { name: 'HOTKEY_KEY_SETTINGS', key: 'HOTKEY_KEY_SETTINGS_KEY', stateKey: 'keySettingsHotkeyKeyCode', storageKey: 'G_HOTKEY_KEY_SETTINGS_KEYCODE', defaultKeyCode: 67 },
             { name: 'HOTKEY_DEBUG', key: 'HOTKEY_DEBUG_KEY', stateKey: 'debugHotkeyKeyCode', storageKey: 'G_HOTKEY_DEBUG_KEYCODE', defaultKeyCode: 90 },
             { name: 'HOTKEY_DOWNLOAD_STORY', key: 'HOTKEY_DOWNLOAD_STORY_KEY', stateKey: 'downloadStoryHotkeyKeyCode', storageKey: 'G_HOTKEY_DOWNLOAD_STORY_KEYCODE', defaultKeyCode: 83 },
+            { name: 'HOTKEY_RELOAD_SCRIPT', key: 'HOTKEY_RELOAD_SCRIPT_KEY', stateKey: 'reloadScriptHotkeyKeyCode', storageKey: 'G_HOTKEY_RELOAD_SCRIPT_KEYCODE', defaultKeyCode: 82 },
         ];
 
         function checkHotkeyConflict(keyCode, excludeStateKey) {
@@ -11325,6 +11328,7 @@
                 "HOTKEY_SETTINGS_KEY": "Preference Settings",
                 "HOTKEY_KEY_SETTINGS_KEY": "Hotkey Settings",
                 "HOTKEY_DOWNLOAD_STORY_KEY": "Download Story",
+                "HOTKEY_RELOAD_SCRIPT_KEY": "Reload Script",
                 "HOTKEY_CONFLICT_WARNING": "This hotkey may conflict with other settings.",
                 "HOTKEY_RESET": "Reset",
                 "RENAME_FORMAT_TITLE": "File Rename Format",
@@ -11544,7 +11548,7 @@
                 e.preventDefault();
             }
 
-            // Hot key [Alt+W] to open/close the key settings dialog - use custom keycode if enabled, fallback to default Alt+C(67)
+            // Hot key [Alt+C] to open/close the hotkey settings dialog - use custom keycode if enabled, fallback to default Alt+C(67)
             let keySettingsHotkeyKeyCode = state.keySettingsHotkeyKeyCode || 67;
             if (e.altKey && e.which == keySettingsHotkeyKeyCode) {
                 const $popup = $('.IG_POPUP_DIG');
@@ -11563,8 +11567,9 @@
                 e.preventDefault();
             }
 
-            // Hot key [Alt+R] to reload script (fixed, not customizable)
-            if (e.which == '82' && e.altKey) {
+            // Hot key [Alt+R] to reload script - use custom keycode if enabled, fallback to default Alt+R(82)
+            let reloadScriptKeyCode = state.reloadScriptHotkeyKeyCode || 82;
+            if (e.altKey && e.which == reloadScriptKeyCode) {
                 reloadScript();
                 e.preventDefault();
             }

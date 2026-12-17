@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "Ajustes de preferencias",
     "HOTKEY_KEY_SETTINGS_KEY": "Configuración de atajos de teclado",
     "HOTKEY_DOWNLOAD_STORY_KEY": "Descargar historia",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "Recargar script",
     "HOTKEY_CONFLICT_WARNING": "Este atajo de teclado puede entrar en conflicto con otras configuraciones.",
     "HOTKEY_RESET": "Restablecer",
     "RENAME_FORMAT_TITLE": "Formato para renombrar archivos",

@@ -102,6 +102,7 @@
     "HOTKEY_SETTINGS_KEY": "Pengaturan preferensi",
     "HOTKEY_KEY_SETTINGS_KEY": "Pengaturan tombol pintas",
     "HOTKEY_DOWNLOAD_STORY_KEY": "Unduh cerita",
+    "HOTKEY_RELOAD_SCRIPT_KEY": "Muat ulang skrip",
     "HOTKEY_CONFLICT_WARNING": "Tombol pintas ini mungkin bertentangan dengan pengaturan lain.",
     "HOTKEY_RESET": "Atur ulang",
     "RENAME_FORMAT_TITLE": "Format Penggantian Nama File",
