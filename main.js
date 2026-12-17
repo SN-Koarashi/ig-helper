@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.5.1
+// @version            5.5.2
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -1560,7 +1560,7 @@
                                     sourceType: "highlights",
                                     timestamp,
                                     filetype: 'mp4',
-                                    shortcode: item.id,
+                                    mediaId: item.id,
                                     thumbnailURL: item.image_versions2?.candidates?.[0]?.url
                                 });
                                 setDownloadProgress(++complete, totalItems);
@@ -1572,7 +1572,7 @@
                                 sourceType: "highlights",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: item.id
+                                mediaId: item.id
                             }).then(() => {
                                 setDownloadProgress(++complete, totalItems);
                             });
@@ -1674,7 +1674,7 @@
                                     sourceType: "highlights",
                                     timestamp,
                                     filetype: 'jpg',
-                                    shortcode: candidateId
+                                    mediaId: candidateId
                                 });
                             }
 
@@ -1814,7 +1814,7 @@
                                 sourceType: "highlights",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: mediaId
+                                mediaId: mediaId
                             });
                         }
                         return;
@@ -1827,7 +1827,7 @@
                         username,
                         sourceType: "highlights",
                         timestamp,
-                        shortcode: mediaId,
+                        mediaId: mediaId,
                         isPreview,
                     });
                     if (handled) {
@@ -1850,7 +1850,7 @@
                             sourceType: "highlights",
                             timestamp,
                             filetype: 'mp4',
-                            shortcode: mediaId,
+                            mediaId: mediaId,
                             thumbnailURL: getBestCandidateUrl(target)
                         });
                     }
@@ -1872,7 +1872,7 @@
                             sourceType: "highlights",
                             timestamp,
                             filetype: 'jpg',
-                            shortcode: mediaId
+                            mediaId: mediaId
                         });
                     }
                 }
@@ -2014,7 +2014,7 @@
                             sourceType: "highlights",
                             timestamp,
                             filetype: 'jpg',
-                            shortcode: candidateId
+                            mediaId: candidateId
                         });
 
                         updateLoadingBar(false);
@@ -2140,7 +2140,7 @@
                         sourceType: "highlights",
                         timestamp,
                         filetype: 'jpg',
-                        shortcode: mediaId
+                        mediaId: mediaId
                     });
                     updateLoadingBar(false);
                     return;
@@ -2161,7 +2161,7 @@
                 sourceType: "highlights",
                 timestamp,
                 filetype: 'jpg',
-                shortcode: mediaId
+                mediaId: mediaId
             });
 
             updateLoadingBar(false);
@@ -5161,10 +5161,10 @@
                 item.image_versions2.candidates.sort((a, b) => (b.height || 0) - (a.height || 0));
 
                 if (item.is_video || item.video_versions != null) {
-                    $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="mp4" data-username="${username}" data-path="${item.id}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.video_versions[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="VID">${_i18n("VID")}</span> ${idx} -</a>`);
+                    $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="mp4" data-username="${username}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.video_versions[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="VID">${_i18n("VID")}</span> ${idx} -</a>`);
                 }
                 else {
-                    $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="jpg" data-username="${username}" data-path="${item.id}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.image_versions2.candidates[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="IMG">${_i18n("IMG")}</span> ${idx} -</a>`);
+                    $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="jpg" data-username="${username}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.image_versions2.candidates[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="IMG">${_i18n("IMG")}</span> ${idx} -</a>`);
                 }
             });
 
@@ -5237,7 +5237,7 @@
                                 sourceType: "stories",
                                 timestamp,
                                 filetype: 'mp4',
-                                shortcode: item.id,
+                                mediaId: item.id,
                                 thumbnailURL: item.image_versions2?.candidates?.[0]?.url
                             }).then(() => {
                                 setDownloadProgress(++complete, totalItems);
@@ -5249,7 +5249,7 @@
                                 sourceType: "stories",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: item.id
+                                mediaId: item.id
                             }).then(() => {
                                 setDownloadProgress(++complete, totalItems);
                             });
@@ -5409,7 +5409,7 @@
                                     sourceType: "stories",
                                     timestamp,
                                     filetype: 'jpg',
-                                    shortcode: candidateId
+                                    mediaId: candidateId
                                 });
                             }
 
@@ -5604,7 +5604,7 @@
                             username,
                             sourceType: "stories",
                             timestamp,
-                            shortcode: mediaId,
+                            mediaId: mediaId,
                             isPreview,
                         });
 
@@ -5621,7 +5621,7 @@
                                 sourceType: "stories",
                                 timestamp,
                                 filetype: 'mp4',
-                                shortcode: mediaId,
+                                mediaId: mediaId,
                                 thumbnailURL: getBestCandidateUrl(mediaItem)
                             });
                         }
@@ -5637,7 +5637,7 @@
                                 sourceType: "stories",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: mediaId
+                                mediaId: mediaId
                             });
                         }
                     }
@@ -5846,7 +5846,7 @@
                             sourceType: "thumbnail",
                             timestamp,
                             filetype: type,
-                            shortcode: candidateId
+                            mediaId: candidateId
                         });
 
                         updateLoadingBar(false);
@@ -6007,7 +6007,7 @@
                 sourceType: "thumbnail",
                 timestamp,
                 filetype: type,
-                shortcode: mediaId
+                mediaId: mediaId
             });
 
             updateLoadingBar(false);
@@ -8584,6 +8584,9 @@
             setTimeout(() => {
                 updateLoadingBar(true);
 
+                // Only posts can fall back to a numeric Media ID here (postPath || code || mediaId);
+                // turn it back into the real post shortcode. Stories/highlights have no shortcode
+                // and pass their ID as metadata.mediaId instead.
                 if (metadata?.shortcode?.match(/^\d+$/) != null) {
                     metadata.shortcode = idToShortcode(metadata.shortcode);
                 }
@@ -8783,12 +8786,12 @@
         throw new Error('Unexpected output buffer type');
     }
 
-    async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, timestamp, shortcode, thumbnailURL) {
+    async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, timestamp, mediaId, thumbnailURL) {
         logger('[DASH]', 'downloadDashStreams()', {
             videoUrl: videoUrl,
             audioUrl: audioUrl || null,
             sourceType,
-            shortcode
+            mediaId
         });
 
         if (!audioUrl) {
@@ -8798,7 +8801,7 @@
                 sourceType,
                 timestamp,
                 filetype: 'mp4',
-                shortcode,
+                mediaId,
                 thumbnailURL
             });
             return true;
@@ -8815,7 +8818,7 @@
             const mergedBuf = await muxDashVideoAudioToMp4(vBuf, aBuf);
             const mergedBlob = new Blob([mergedBuf], { type: 'video/mp4' });
 
-            await createSaveFileElement(videoUrl, mergedBlob, { username, sourceType, timestamp, filetype: 'mp4', shortcode, thumbnailURL });
+            await createSaveFileElement(videoUrl, mergedBlob, { username, sourceType, timestamp, filetype: 'mp4', mediaId, thumbnailURL });
             logger('[DASH]', 'Merged MP4 download triggered.');
             return true;
         } catch (e) {
@@ -8825,7 +8828,7 @@
                 sourceType,
                 timestamp,
                 filetype: 'mp4',
-                shortcode,
+                mediaId,
                 thumbnailURL
             });
             // Same base name as the video (extension aside) is intentional here,
@@ -8836,7 +8839,7 @@
                 sourceType,
                 timestamp,
                 filetype: 'm4a',
-                shortcode,
+                mediaId,
                 thumbnailURL
             });
             return true;
@@ -8855,7 +8858,7 @@
      * @param   {string}                    args.username
      * @param   {string}                    args.sourceType
      * @param   {number}                    args.timestamp
-     * @param   {string}                    args.shortcode
+     * @param   {string}                    args.mediaId     - Media ID of the story/highlight item.
      * @param   {boolean}                   args.isPreview   - true = new tab; false = download.
      * @param   {number=}                   args.index
      * @return  {Promise<boolean>} true if DASH path handled it, false to let caller fallback.
@@ -8865,7 +8868,7 @@
         username,
         sourceType,
         timestamp,
-        shortcode,
+        mediaId,
         isPreview,
         index
     }) {
@@ -8921,7 +8924,7 @@
                     sourceType,
                     timestamp,
                     filetype: 'mp4',
-                    shortcode,
+                    mediaId,
                     index,
                     thumbnailURL
                 });
@@ -8929,7 +8932,7 @@
             }
 
             logger('[DASH]', 'download mode -> DASH video+audio');
-            await downloadDashStreams(vUrl, aUrl, username, sourceType, timestamp, shortcode, thumbnailURL);
+            await downloadDashStreams(vUrl, aUrl, username, sourceType, timestamp, mediaId, thumbnailURL);
             return true;
         } catch (e) {
             logger('[DASH]', 'tryHandleDashFromMediaItem failed -> fallback', e?.message || e);
@@ -9066,9 +9069,8 @@
     /**
      * resolveMediaId
      * @description Resolve the numeric media ID of a resource for the %MEDIA_ID% rename parameter.
-     *              Uses the explicit media ID when given. Otherwise it falls back to the shortcode,
-     *              which stories, highlights and reels already fill with the media ID
-     *              ("pk" or "pk_userId"), or with a post shortcode that is converted back to its ID.
+     *              Uses the explicit media ID when given ("pk" or "pk_userId"). Otherwise it falls
+     *              back to converting the post/reel shortcode back to its ID.
      *
      * @param  {String|Number|null}  mediaId
      * @param  {String|null}  shortcode

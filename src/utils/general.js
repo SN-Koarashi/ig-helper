@@ -1358,6 +1358,9 @@ export function saveFiles(downloadLink, metadata) {
         setTimeout(() => {
             updateLoadingBar(true);
 
+            // Only posts can fall back to a numeric Media ID here (postPath || code || mediaId);
+            // turn it back into the real post shortcode. Stories/highlights have no shortcode
+            // and pass their ID as metadata.mediaId instead.
             if (metadata?.shortcode?.match(/^\d+$/) != null) {
                 metadata.shortcode = idToShortcode(metadata.shortcode);
             }
@@ -1557,12 +1560,12 @@ async function muxDashVideoAudioToMp4(videoBuf, audioBuf) {
     throw new Error('Unexpected output buffer type');
 }
 
-async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, timestamp, shortcode, thumbnailURL) {
+async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, timestamp, mediaId, thumbnailURL) {
     logger('[DASH]', 'downloadDashStreams()', {
         videoUrl: videoUrl,
         audioUrl: audioUrl || null,
         sourceType,
-        shortcode
+        mediaId
     });
 
     if (!audioUrl) {
@@ -1572,7 +1575,7 @@ async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, tim
             sourceType,
             timestamp,
             filetype: 'mp4',
-            shortcode,
+            mediaId,
             thumbnailURL
         });
         return true;
@@ -1589,7 +1592,7 @@ async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, tim
         const mergedBuf = await muxDashVideoAudioToMp4(vBuf, aBuf);
         const mergedBlob = new Blob([mergedBuf], { type: 'video/mp4' });
 
-        await createSaveFileElement(videoUrl, mergedBlob, { username, sourceType, timestamp, filetype: 'mp4', shortcode, thumbnailURL });
+        await createSaveFileElement(videoUrl, mergedBlob, { username, sourceType, timestamp, filetype: 'mp4', mediaId, thumbnailURL });
         logger('[DASH]', 'Merged MP4 download triggered.');
         return true;
     } catch (e) {
@@ -1599,7 +1602,7 @@ async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, tim
             sourceType,
             timestamp,
             filetype: 'mp4',
-            shortcode,
+            mediaId,
             thumbnailURL
         });
         // Same base name as the video (extension aside) is intentional here,
@@ -1610,7 +1613,7 @@ async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, tim
             sourceType,
             timestamp,
             filetype: 'm4a',
-            shortcode,
+            mediaId,
             thumbnailURL
         });
         return true;
@@ -1629,7 +1632,7 @@ async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, tim
  * @param   {string}                    args.username
  * @param   {string}                    args.sourceType
  * @param   {number}                    args.timestamp
- * @param   {string}                    args.shortcode
+ * @param   {string}                    args.mediaId     - Media ID of the story/highlight item.
  * @param   {boolean}                   args.isPreview   - true = new tab; false = download.
  * @param   {number=}                   args.index
  * @return  {Promise<boolean>} true if DASH path handled it, false to let caller fallback.
@@ -1639,7 +1642,7 @@ export async function tryHandleDashFromMediaItem({
     username,
     sourceType,
     timestamp,
-    shortcode,
+    mediaId,
     isPreview,
     index
 }) {
@@ -1695,7 +1698,7 @@ export async function tryHandleDashFromMediaItem({
                 sourceType,
                 timestamp,
                 filetype: 'mp4',
-                shortcode,
+                mediaId,
                 index,
                 thumbnailURL
             });
@@ -1703,7 +1706,7 @@ export async function tryHandleDashFromMediaItem({
         }
 
         logger('[DASH]', 'download mode -> DASH video+audio');
-        await downloadDashStreams(vUrl, aUrl, username, sourceType, timestamp, shortcode, thumbnailURL);
+        await downloadDashStreams(vUrl, aUrl, username, sourceType, timestamp, mediaId, thumbnailURL);
         return true;
     } catch (e) {
         logger('[DASH]', 'tryHandleDashFromMediaItem failed -> fallback', e?.message || e);
@@ -1840,9 +1843,8 @@ export function getSaveFileName(downloadLink, metadata) {
 /**
  * resolveMediaId
  * @description Resolve the numeric media ID of a resource for the %MEDIA_ID% rename parameter.
- *              Uses the explicit media ID when given. Otherwise it falls back to the shortcode,
- *              which stories, highlights and reels already fill with the media ID
- *              ("pk" or "pk_userId"), or with a post shortcode that is converted back to its ID.
+ *              Uses the explicit media ID when given ("pk" or "pk_userId"). Otherwise it falls
+ *              back to converting the post/reel shortcode back to its ID.
  *
  * @param  {String|Number|null}  mediaId
  * @param  {String|null}  shortcode
