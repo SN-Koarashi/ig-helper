@@ -245,7 +245,17 @@
          *              per-post IntersectionObserver + MutationObserver pairs, which kept
          *              detached posts alive while scrolling through a long feed.
          */
-        resourceObserver: null
+        resourceObserver: null,
+        /**
+         * translationCache
+         * @description Result of translateText(). Rebuilding it sorts and joins every
+         *              translation, and _i18n() is called several times per post, so it
+         *              is built once and reset (set to null) whenever state.locale changes.
+         */
+        translationCache: null,
+        // Pathname the image viewer was opened on (null while it is closed); used by
+        // handleRouteChange() to close the viewer when the user navigates away.
+        imageViewerPathname: null
     };
 
     // Observer state (module scope so it exists before the first route check)
@@ -291,7 +301,7 @@
 
         getTranslationText(state.lang).then((res) => {
             state.locale[state.lang] = res;
-            translationCache = null;
+            state.translationCache = null;
             repaintingTranslations();
             registerMenuCommand();
             checkingScriptUpdate(300);
@@ -414,7 +424,7 @@
         // the pathname changes (back/forward, SPA navigation), just like the injected
         // buttons. Query-only changes (e.g. ?img_index= on a carousel) keep it open.
         // Done before any early return below, so excluded routes are covered too.
-        if (imageViewerPathname && imageViewerPathname !== location.pathname) {
+        if (state.imageViewerPathname && state.imageViewerPathname !== location.pathname) {
             removeImageViewer();
         }
 
@@ -10698,13 +10708,10 @@
     }
 
     var detectMovingViewerTimer = null;
-    // Pathname the image viewer was opened on (null while it is closed); used by
-    // handleRouteChange() to close the viewer when the user navigates away.
-    var imageViewerPathname = null;
 
     function openImageViewer(imageUrl) {
         removeImageViewer();
-    	imageViewerPathname = location.pathname;
+        state.imageViewerPathname = location.pathname;
 
         $body.append(
             `<div id="imageViewer">
@@ -10903,7 +10910,7 @@
     function removeImageViewer() {
         clearInterval(detectMovingViewerTimer);
         detectMovingViewerTimer = null;
-        imageViewerPathname = null;
+        state.imageViewerPathname = null;
         $('#imageViewer').remove();
         $(document).off('mousemove.igHelper');
     }
@@ -11098,13 +11105,6 @@
         perfObs.observe({ entryTypes: ['resource'] });
     }
 
-    /**
-     * translationCache
-     * @description Result of translateText(). Rebuilding it sorts and joins every
-     *              translation, and _i18n() is called several times per post, so it
-     *              is built once and reset (set to null) whenever state.locale changes.
-     */
-    let translationCache = null;
 
     /**
      * translateText
@@ -11113,8 +11113,8 @@
      * @return {void}
      */
     function translateText() {
-        if (translationCache) {
-            return translationCache;
+        if (state.translationCache) {
+            return state.translationCache;
         }
 
         var eLocale = {
@@ -11265,7 +11265,7 @@
             });
         }
 
-        translationCache = result;
+        state.translationCache = result;
         return result;
     }
 
@@ -11776,7 +11776,7 @@
             else {
                 getTranslationText(state.lang).then((res) => {
                     state.locale[state.lang] = res;
-                    translationCache = null;
+                    state.translationCache = null;
                     repaintingTranslations();
                     registerMenuCommand();
                 }).catch((err) => {
