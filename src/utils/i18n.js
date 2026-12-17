@@ -47,6 +47,7 @@ export function translateText() {
             "SELECTED_COUNT_PLURAL": "%COUNT% selected",
             "BATCH_DOWNLOAD_SELECTED": "Download Selected Resources",
             "BATCH_DOWNLOAD_DIRECT": "Download All Resources",
+            "BATCH_DOWNLOAD_THUMBNAIL": "Download All Video Thumbnails",
             "IMG": "Image",
             "VID": "Video",
             "DW": "Download",

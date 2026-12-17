@@ -976,7 +976,7 @@ export async function createMediaListDOM(postURL, selector, message) {
         const $target = $(selector);
         $target.find('a').remove();
         $target.append('<p id="_SNLOAD">' + message + '</p>');
-        $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct').prop('disabled', true);
+        $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct, .IG_POPUP_DIG #batch_download_thumbnail').prop('disabled', true);
 
         let result = await getPostMediaWithProvider(postURL);
         let resource = filterResourceData(result.data);
@@ -1074,7 +1074,7 @@ export async function createMediaListDOM(postURL, selector, message) {
     catch (err) {
         logger('createMediaListDOM', err);
         $("#_SNLOAD").remove();
-        $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct').prop('disabled', false);
+        $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct, .IG_POPUP_DIG #batch_download_thumbnail').prop('disabled', false);
         return 0;
     }
 }

@@ -2,7 +2,7 @@ import { state, USER_SETTING, $body, PARENT_CHILD_MAPPING } from "./settings";
 import {
     reloadScript,
     triggerLinkElement, openNewTab, saveFiles, logger, updatePopupSelectionSummary,
-    replaceSameOriginHost
+    replaceSameOriginHost, getPopupVideoLinks, setDownloadProgress
 } from "./utils/general";
 import { onStory, onStoryAll, onStoryThumbnail } from "./functions/story";
 import { onStoryTaggedProfiles } from "./functions/storyTaggedProfiles";
@@ -258,9 +258,14 @@ $(function () {
         openNewTab(replaceSameOriginHost($linkA.data('href')));
     });
 
-    $body.on('click', '.IG_POPUP_DIG_BODY .videoThumbnail', function () {
-        const $this = $(this);
-        const $linkA = $this.parent().children('a');
+    /**
+     * downloadPopupVideoThumbnail
+     * @description Download the thumbnail of a video resource in the popup dialog.
+     *
+     * @param  {JQuery}  $linkA - The resource link element (a[data-needed="direct"])
+     * @return {Promise}
+     */
+    function downloadPopupVideoThumbnail($linkA) {
         let timestamp = new Date().getTime();
 
         if (USER_SETTING.RENAME_PUBLISH_DATE && $linkA.attr('datetime')) {
@@ -275,18 +280,17 @@ $(function () {
 
             if (cached) {
                 logger("[Restore Cached postThumbnail]", mediaId || postPath);
-                saveFiles(cached, {
+                return saveFiles(cached, {
                     username: $linkA.data('username'),
                     sourceType: 'thumbnail',
                     timestamp,
                     filetype: 'jpg',
                     shortcode: postPath
                 });
-                return;
             }
         }
 
-        saveFiles(
+        return saveFiles(
             $linkA.find('img').first().attr('src'),
             {
                 username: $linkA.data('username'),
@@ -295,6 +299,10 @@ $(function () {
                 filetype: 'jpg',
                 shortcode: postPath
             });
+    }
+
+    $body.on('click', '.IG_POPUP_DIG_BODY .videoThumbnail', function () {
+        downloadPopupVideoThumbnail($(this).parent().children('a'));
     });
 
     // Running if user left-click download icon in stories
@@ -466,6 +474,36 @@ $(function () {
         });
 
         batchDownloadPostFiles(links);
+    });
+
+    $body.on('click', '.IG_POPUP_DIG_TITLE #batch_download_thumbnail', async function () {
+        if ($('.IG_POPUP_DIG #_SNLOAD').length > 0) return;
+
+        const $button = $(this);
+        const $videoLinks = getPopupVideoLinks();
+        const totalLen = $videoLinks.length;
+        if (totalLen === 0) return;
+
+        $button.prop('disabled', true);
+        setDownloadProgress(0, totalLen);
+
+        try {
+            let index = 0;
+            for (const element of $videoLinks) {
+                try {
+                    await downloadPopupVideoThumbnail($(element));
+                } catch (err) {
+                    console.error('batch_download_thumbnail failed:', err, element?.dataset?.href);
+                }
+
+                index++;
+                setDownloadProgress(index, totalLen);
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+        }
+        finally {
+            updatePopupSelectionSummary();
+        }
     });
 
     registerPerformanceObserver();

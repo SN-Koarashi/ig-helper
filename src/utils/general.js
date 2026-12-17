@@ -2543,6 +2543,21 @@ export function getCookie(name) {
 // }
 
 /**
+ * getPopupVideoLinks
+ * @description Returns the video resource links in the popup dialog, i.e. the
+ *              links that have a video thumbnail button next to them.
+ *
+ * @param {string|JQuery} [root='.IG_POPUP_DIG'] - Selector or jQuery object for the popup root.
+ * @return {JQuery}
+ */
+export function getPopupVideoLinks(root = '.IG_POPUP_DIG') {
+    const $root = (typeof root === 'string') ? $(root) : root;
+    return $root.find('.IG_POPUP_DIG_BODY a[data-needed="direct"]').filter(function () {
+        return $(this).siblings('.videoThumbnail').length > 0;
+    });
+}
+
+/**
  * updatePopupSelectionSummary
  * @description Updates selection summary text and dynamically manages the
  *              enabled/disabled states of the batch download buttons in the popup dialog.
@@ -2561,6 +2576,11 @@ export function updatePopupSelectionSummary(root = '.IG_POPUP_DIG') {
 
     $root.find('#batch_download_direct').prop('disabled', isLoading || total === 0);
     $root.find('#batch_download_selected').prop('disabled', isLoading || selected === 0);
+
+    const videoTotal = getPopupVideoLinks($root).length;
+    $root.find('#batch_download_thumbnail')
+        .toggle(videoTotal > 0)
+        .prop('disabled', isLoading || videoTotal === 0);
 
     const $titleCheckbox = $root.find('.IG_POPUP_DIG_TITLE .checkbox');
     const $countSpan = $titleCheckbox.find('.item-count');

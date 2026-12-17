@@ -3123,7 +3123,7 @@
             const $target = $(selector);
             $target.find('a').remove();
             $target.append('<p id="_SNLOAD">' + message + '</p>');
-            $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct').prop('disabled', true);
+            $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct, .IG_POPUP_DIG #batch_download_thumbnail').prop('disabled', true);
 
             let result = await getPostMediaWithProvider(postURL);
             let resource = filterResourceData(result.data);
@@ -3221,7 +3221,7 @@
         catch (err) {
             logger('createMediaListDOM', err);
             $("#_SNLOAD").remove();
-            $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct').prop('disabled', false);
+            $('.IG_POPUP_DIG #batch_download_selected, .IG_POPUP_DIG #batch_download_direct, .IG_POPUP_DIG #batch_download_thumbnail').prop('disabled', false);
             return 0;
         }
     }
@@ -9752,6 +9752,21 @@
     // }
 
     /**
+     * getPopupVideoLinks
+     * @description Returns the video resource links in the popup dialog, i.e. the
+     *              links that have a video thumbnail button next to them.
+     *
+     * @param {string|JQuery} [root='.IG_POPUP_DIG'] - Selector or jQuery object for the popup root.
+     * @return {JQuery}
+     */
+    function getPopupVideoLinks(root = '.IG_POPUP_DIG') {
+        const $root = (typeof root === 'string') ? $(root) : root;
+        return $root.find('.IG_POPUP_DIG_BODY a[data-needed="direct"]').filter(function () {
+            return $(this).siblings('.videoThumbnail').length > 0;
+        });
+    }
+
+    /**
      * updatePopupSelectionSummary
      * @description Updates selection summary text and dynamically manages the
      *              enabled/disabled states of the batch download buttons in the popup dialog.
@@ -9770,6 +9785,11 @@
 
         $root.find('#batch_download_direct').prop('disabled', isLoading || total === 0);
         $root.find('#batch_download_selected').prop('disabled', isLoading || selected === 0);
+
+        const videoTotal = getPopupVideoLinks($root).length;
+        $root.find('#batch_download_thumbnail')
+            .toggle(videoTotal > 0)
+            .prop('disabled', isLoading || videoTotal === 0);
 
         const $titleCheckbox = $root.find('.IG_POPUP_DIG_TITLE .checkbox');
         const $countSpan = $titleCheckbox.find('.item-count');
@@ -9811,6 +9831,7 @@
             const $btnGroup = $title.find('> div#button_group');
             $btnGroup.append(`<button id="batch_download_selected" disabled data-ih-locale="BATCH_DOWNLOAD_SELECTED">${_i18n('BATCH_DOWNLOAD_SELECTED')}</button>`);
             $btnGroup.append(`<button id="batch_download_direct" disabled data-ih-locale="BATCH_DOWNLOAD_DIRECT">${_i18n('BATCH_DOWNLOAD_DIRECT')}</button>`);
+            $btnGroup.append(`<button id="batch_download_thumbnail" disabled style="display: none;" data-ih-locale="BATCH_DOWNLOAD_THUMBNAIL">${_i18n('BATCH_DOWNLOAD_THUMBNAIL')}</button>`);
             $title.append(`<label class="checkbox"><input value="yes" type="checkbox" /><span data-ih-locale="ALL_CHECK">${_i18n('ALL_CHECK')}</span><span class="item-count"></span></label>`);
         }
     }
@@ -11122,6 +11143,7 @@
                 "SELECTED_COUNT_PLURAL": "%COUNT% selected",
                 "BATCH_DOWNLOAD_SELECTED": "Download Selected Resources",
                 "BATCH_DOWNLOAD_DIRECT": "Download All Resources",
+                "BATCH_DOWNLOAD_THUMBNAIL": "Download All Video Thumbnails",
                 "IMG": "Image",
                 "VID": "Video",
                 "DW": "Download",
@@ -11556,9 +11578,14 @@
             openNewTab(replaceSameOriginHost($linkA.data('href')));
         });
 
-        $body.on('click', '.IG_POPUP_DIG_BODY .videoThumbnail', function () {
-            const $this = $(this);
-            const $linkA = $this.parent().children('a');
+        /**
+         * downloadPopupVideoThumbnail
+         * @description Download the thumbnail of a video resource in the popup dialog.
+         *
+         * @param  {JQuery}  $linkA - The resource link element (a[data-needed="direct"])
+         * @return {Promise}
+         */
+        function downloadPopupVideoThumbnail($linkA) {
             let timestamp = new Date().getTime();
 
             if (USER_SETTING.RENAME_PUBLISH_DATE && $linkA.attr('datetime')) {
@@ -11573,18 +11600,17 @@
 
                 if (cached) {
                     logger("[Restore Cached postThumbnail]", mediaId || postPath);
-                    saveFiles(cached, {
+                    return saveFiles(cached, {
                         username: $linkA.data('username'),
                         sourceType: 'thumbnail',
                         timestamp,
                         filetype: 'jpg',
                         shortcode: postPath
                     });
-                    return;
                 }
             }
 
-            saveFiles(
+            return saveFiles(
                 $linkA.find('img').first().attr('src'),
                 {
                     username: $linkA.data('username'),
@@ -11593,6 +11619,10 @@
                     filetype: 'jpg',
                     shortcode: postPath
                 });
+        }
+
+        $body.on('click', '.IG_POPUP_DIG_BODY .videoThumbnail', function () {
+            downloadPopupVideoThumbnail($(this).parent().children('a'));
         });
 
         // Running if user left-click download icon in stories
@@ -11764,6 +11794,36 @@
             });
 
             batchDownloadPostFiles(links);
+        });
+
+        $body.on('click', '.IG_POPUP_DIG_TITLE #batch_download_thumbnail', async function () {
+            if ($('.IG_POPUP_DIG #_SNLOAD').length > 0) return;
+
+            const $button = $(this);
+            const $videoLinks = getPopupVideoLinks();
+            const totalLen = $videoLinks.length;
+            if (totalLen === 0) return;
+
+            $button.prop('disabled', true);
+            setDownloadProgress(0, totalLen);
+
+            try {
+                let index = 0;
+                for (const element of $videoLinks) {
+                    try {
+                        await downloadPopupVideoThumbnail($(element));
+                    } catch (err) {
+                        console.error('batch_download_thumbnail failed:', err, element?.dataset?.href);
+                    }
+
+                    index++;
+                    setDownloadProgress(index, totalLen);
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+            }
+            finally {
+                updatePopupSelectionSummary();
+            }
         });
 
         registerPerformanceObserver();
