@@ -1365,8 +1365,12 @@ export function saveFiles(downloadLink, metadata) {
                 metadata.shortcode = idToShortcode(metadata.shortcode);
             }
 
-            const downloadName = getSaveFileName(downloadLink, metadata);
             const { filetype, shortcode, sourceType } = metadata;
+            // GM_download gives no blob before saving, so the image format comes from the URL.
+            const downloadName = getSaveFileName(downloadLink, {
+                ...metadata,
+                filetype: resolveImageFiletype(filetype, { url: downloadLink })
+            });
 
             // JPEG photos that need their EXIF rewritten must go through fetch()
             const needsExifRewrite =
@@ -1839,6 +1843,64 @@ export function getSaveFileName(downloadLink, metadata) {
     return downloadName;
 }
 
+/**
+ * resolveImageFiletype
+ * @description Callers request every image as 'jpg', but Instagram also serves WEBP and PNG.
+ *              Returns the real image extension, taken from the downloaded blob's MIME type,
+ *              then from the URL (data: MIME type or path extension). Non-image file types
+ *              (mp4/m4a) and unknown formats are returned unchanged.
+ *
+ * @param  {String}  filetype - Requested file type.
+ * @param  {Object}  source
+ * @param  {String=}  source.mime - MIME type of the downloaded blob.
+ * @param  {String=}  source.url - Download URL.
+ * @return {String}
+ */
+function resolveImageFiletype(filetype, { mime, url } = {}) {
+    if (filetype !== 'jpg') return filetype;
+
+    /**
+     * IMAGE_EXTENSIONS_BY_MIME / IMAGE_EXTENSIONS_BY_SUFFIX
+     * @description Image formats Instagram may serve, mapped from MIME type / URL extension
+     *              to the file extension used when saving.
+     */
+    const IMAGE_EXTENSIONS_BY_MIME = {
+        'image/jpeg': 'jpg',
+        'image/jpg': 'jpg',
+        'image/webp': 'webp',
+        'image/png': 'png',
+        'image/gif': 'gif',
+        'image/heic': 'heic',
+        'image/avif': 'avif'
+    };
+    const IMAGE_EXTENSIONS_BY_SUFFIX = {
+        'jpg': 'jpg',
+        'jpeg': 'jpg',
+        'webp': 'webp',
+        'png': 'png',
+        'gif': 'gif',
+        'heic': 'heic',
+        'avif': 'avif'
+    };
+
+    const fromMime = (type) => IMAGE_EXTENSIONS_BY_MIME[String(type || '').split(';')[0].trim().toLowerCase()];
+
+    const fromUrl = (link) => {
+        if (!link) return undefined;
+        const dataMime = String(link).match(/^data:([^;,]+)/i)?.[1];
+        if (dataMime) return fromMime(dataMime);
+
+        try {
+            const suffix = new URL(link, location.href).pathname.split('/').at(-1).split('.').at(-1).toLowerCase();
+            return IMAGE_EXTENSIONS_BY_SUFFIX[suffix];
+        }
+        catch {
+            return undefined;
+        }
+    };
+
+    return fromMime(mime) ?? fromUrl(url) ?? filetype;
+}
 
 /**
  * resolveMediaId
@@ -1893,7 +1955,12 @@ export async function createSaveFileElement(downloadLink, object, metadata) {
         }
     }
 
-    const downloadName = getSaveFileName(downloadLink, metadata);
+    // Name the file after the real image format (WEBP/PNG/...), not the requested 'jpg'.
+    // `filetype` itself stays unchanged so the EXIF check below still applies to WEBP.
+    const downloadName = getSaveFileName(downloadLink, {
+        ...metadata,
+        filetype: resolveImageFiletype(filetype, { mime: object?.type, url: downloadLink })
+    });
 
     if (
         USER_SETTING.MODIFY_RESOURCE_EXIF &&
