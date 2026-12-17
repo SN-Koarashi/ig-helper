@@ -456,7 +456,7 @@ $(function () {
         else {
             getTranslationText(state.lang).then((res) => {
                 state.locale[state.lang] = res;
-                translationCache = null;
+                state.translationCache = null;
                 repaintingTranslations();
                 registerMenuCommand();
             }).catch((err) => {

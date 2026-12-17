@@ -174,7 +174,17 @@ export var state = {
      *              per-post IntersectionObserver + MutationObserver pairs, which kept
      *              detached posts alive while scrolling through a long feed.
      */
-    resourceObserver: null
+    resourceObserver: null,
+    /**
+     * translationCache
+     * @description Result of translateText(). Rebuilding it sorts and joins every
+     *              translation, and _i18n() is called several times per post, so it
+     *              is built once and reset (set to null) whenever state.locale changes.
+     */
+    translationCache: null,
+    // Pathname the image viewer was opened on (null while it is closed); used by
+    // handleRouteChange() to close the viewer when the user navigates away.
+    imageViewerPathname: null
 };
 
 // Observer state (module scope so it exists before the first route check)

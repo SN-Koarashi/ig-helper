@@ -1,6 +1,7 @@
 import {
     state, checkInterval, USER_SETTING, ROUTE_MAX_RETRIES, postContexts,
-    pageQueue
+    pageQueue,
+    observedSlides
 } from "./settings";
 import {
     logger, checkingScriptUpdate, restoreMarkedContainers, toggleVolumeSilder,
@@ -14,6 +15,7 @@ import { onProfileAvatar, skipSharedWithYouDialog } from "./functions/profile";
 import { onHighlightsStory, onHighlightsStoryThumbnail, getHighlightsStoryUsername } from "./functions/highlight";
 import { onStory, onStoryThumbnail } from "./functions/story";
 import { setStoryTaggedProfilesButton } from "./functions/storyTaggedProfiles";
+import { removeImageViewer } from "./utils/image_viewer";
 /*! ESLINT IMPORT END !*/
 
 /*******************************/
@@ -118,10 +120,10 @@ function handleRouteChange(attempt) {
     // the pathname changes (back/forward, SPA navigation), just like the injected
     // buttons. Query-only changes (e.g. ?img_index= on a carousel) keep it open.
     // Done before any early return below, so excluded routes are covered too.
-    if (imageViewerPathname && imageViewerPathname !== location.pathname) {
+    if (state.imageViewerPathname && state.imageViewerPathname !== location.pathname) {
         removeImageViewer();
     }
-	
+
     // page still loading: check again shortly
     // Bounded like the retry at the end of this function; a hidden tab (or one
     // that ran out of retries) waits for the tab to become visible instead.
@@ -187,7 +189,7 @@ function handleRouteChange(attempt) {
 
         state.firstStarted = true;
         state.currentURL = location.href;
-		
+
         // Non-existent profile page: its 'section main > div' has an inline style attribute,
         // so there is nothing to hook onto.
         if (!$('section main > div:not([style])').length) {
@@ -614,7 +616,7 @@ function rearmProcessedPosts() {
  */
 function runPageTick() {
     state.GL_pageTick = null;
-	
+
     // New content usually means Instagram unmounted older posts: release them.
     pruneDetachedSlides();
 

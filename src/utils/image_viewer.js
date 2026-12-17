@@ -1,14 +1,11 @@
-import { $body, SVG } from "../settings";
+import { $body, state, SVG } from "../settings";
 /*! ESLINT IMPORT END !*/
 
 var detectMovingViewerTimer = null;
-// Pathname the image viewer was opened on (null while it is closed); used by
-// handleRouteChange() to close the viewer when the user navigates away.
-var imageViewerPathname = null;
 
 export function openImageViewer(imageUrl) {
     removeImageViewer();
-	imageViewerPathname = location.pathname;
+    state.imageViewerPathname = location.pathname;
 
     $body.append(
         `<div id="imageViewer">
@@ -207,7 +204,7 @@ export function openImageViewer(imageUrl) {
 export function removeImageViewer() {
     clearInterval(detectMovingViewerTimer);
     detectMovingViewerTimer = null;
-    imageViewerPathname = null;
+    state.imageViewerPathname = null;
     $('#imageViewer').remove();
     $(document).off('mousemove.igHelper');
 }

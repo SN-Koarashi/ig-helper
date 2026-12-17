@@ -2,13 +2,6 @@ import { state } from "../settings";
 import { logger } from "./general";
 /*! ESLINT IMPORT END !*/
 
-/**
- * translationCache
- * @description Result of translateText(). Rebuilding it sorts and joins every
- *              translation, and _i18n() is called several times per post, so it
- *              is built once and reset (set to null) whenever state.locale changes.
- */
-export let translationCache = null;
 
 /**
  * translateText
@@ -17,10 +10,10 @@ export let translationCache = null;
  * @return {void}
  */
 export function translateText() {
-    if (translationCache) {
-        return translationCache;
+    if (state.translationCache) {
+        return state.translationCache;
     }
-	
+
     var eLocale = {
         "en-US": {
             "NOTICE_UPDATE_TITLE": "Wololo! New version released.",
@@ -169,7 +162,7 @@ export function translateText() {
         });
     }
 
-    translationCache = result;
+    state.translationCache = result;
     return result;
 }
 
