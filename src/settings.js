@@ -16,7 +16,7 @@ export const USER_SETTING = {
     'HTML5_VIDEO_CONTROL': false,
     'MODIFY_RESOURCE_EXIF': false,
     'MODIFY_VIDEO_VOLUME': false,
-    'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS': false,
+    'PREFER_DASH_MANIFEST': false,
     'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL': false,
     'REDIRECT_CLICK_USER_STORY_PICTURE': false,
     'RENAME_PUBLISH_DATE': true,
@@ -30,13 +30,16 @@ export const PARENT_CHILD_MAPPING = {
     'AUTO_RENAME': [
         'RENAME_PUBLISH_DATE'
     ],
-    'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS': [
+    'PREFER_DASH_MANIFEST': [
         'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL'
     ]
 };
 
+// Legacy name -> current name. When several legacy names map to the same current
+// name, list the newest first: the first one found is the one that is kept.
 export const LEGACY_SETTING_MIGRATIONS = {
-    'PREFER_DASH_MANIFEST_FOR_REELS_MEDIA_API': 'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS',
+    'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS': 'PREFER_DASH_MANIFEST',
+    'PREFER_DASH_MANIFEST_FOR_REELS_MEDIA_API': 'PREFER_DASH_MANIFEST',
     'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_REELS_MEDIA_API': 'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL'
 };
 
@@ -46,6 +49,8 @@ export const IMAGE_CACHE_KEY = 'URLS_OF_IMAGES_TEMPORARILY_STORED';
 export const IMAGE_CACHE_MAX_AGE = 12 * 60 * 60 * 1000;
 export const IMAGE_MAX_CACHE_ITEMS = 500;
 export const POST_CACHE_MAX_ITEMS = 30;
+// Video sources (video_versions + video_dash_manifest) kept for popup list items.
+export const VIDEO_SOURCE_MAX_CACHE_ITEMS = 100;
 
 export const USER_ID_CACHE_KEY = 'USER_IDS_STORED';
 export const USER_ID_MAX_CACHE_ITEMS = 1000;
@@ -160,6 +165,9 @@ export var state = {
     // Filled from IndexedDB by initPersistentCache(); empty until then.
     GL_imageCache: {},
     GL_userIdCache: {},
+    // Media ID -> { video_versions, video_dash_manifest } of popup list videos,
+    // so a popup download can still pick the DASH manifest (see registerVideoSource()).
+    GL_videoSources: new Map(),
     GL_weakCache: {
         overlay: new WeakMap(),
         mutedButton: new WeakMap(),

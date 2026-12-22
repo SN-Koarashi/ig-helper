@@ -6,7 +6,7 @@ import {
     replaceSameOriginHost,
     setDownloadProgress,
     triggerReactClickHandler,
-    markContainerPositioned, saveFiles
+    markContainerPositioned, saveFiles, registerVideoSource
 } from "../utils/general";
 import { _i18n } from "../utils/i18n";
 import { openImageViewer } from "../utils/image_viewer";
@@ -1019,6 +1019,7 @@ export async function createMediaListDOM(postURL, selector, message) {
                 }
                 // Video
                 else {
+                    registerVideoSource(mda.pk, mda);
                     $target.append(`<a media-id="${mda.pk}" datetime="${mda.taken_at || resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${mda.video_versions[0].url}"><img width="100" src="${mda.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
                 }
             });
@@ -1053,6 +1054,7 @@ export async function createMediaListDOM(postURL, selector, message) {
             }
             // Video
             else {
+                registerVideoSource(resource.pk, resource);
                 $target.append(`<a media-id="${resource.pk}" datetime="${resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${resource.video_versions[0].url}"><img width="100" src="${resource.image_versions2?.candidates?.[0]?.url || ''}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
             }
         }

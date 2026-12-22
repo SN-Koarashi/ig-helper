@@ -97,15 +97,31 @@ export async function onHighlightsStoryAll() {
                     item.image_versions2.candidates.sort((a, b) => (b.height || 0) - (a.height || 0));
 
                     if (item.is_video || item.video_versions != null) {
+                        // `timestamp` is shared by every item: keep this item's value.
+                        const itemTimestamp = timestamp;
+                        const thumbnailURL = item.image_versions2?.candidates?.[0]?.url;
+
                         (async () => {
-                            await saveFiles(item.video_versions[0].url, {
+                            const handled = await tryHandleDashFromMediaItem({
+                                mediaItem: item,
                                 username,
                                 sourceType: "highlights",
-                                timestamp,
-                                filetype: 'mp4',
+                                timestamp: itemTimestamp,
                                 mediaId: item.id,
-                                thumbnailURL: item.image_versions2?.candidates?.[0]?.url
+                                isPreview: false,
+                                thumbnailURL
                             });
+
+                            if (!handled) {
+                                await saveFiles(item.video_versions[0].url, {
+                                    username,
+                                    sourceType: "highlights",
+                                    timestamp: itemTimestamp,
+                                    filetype: 'mp4',
+                                    mediaId: item.id,
+                                    thumbnailURL
+                                });
+                            }
                             setDownloadProgress(++complete, totalItems);
                         })();
                     }
