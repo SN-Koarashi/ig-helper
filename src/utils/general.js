@@ -1730,19 +1730,35 @@ export function registerVideoSource(mediaId, mediaItem) {
  * @description Open a popup list video (see registerVideoSource()) in a new tab
  *              through tryHandleDashFromMediaItem().
  *
- * @param  {string|number} mediaId - media-id of the popup list <a> element.
+ * @param  {string|number} mediaId    - media-id of the popup list <a> element.
+ * @param  {string}        sourceType - data-name of that element (e.g. stories, highlights, video).
  * @return {Promise<boolean>} true if it was opened, false to let the caller open
  *                            its regular video URL.
  */
-export async function tryOpenRegisteredVideoInNewTab(mediaId) {
+export async function tryOpenRegisteredVideoInNewTab(mediaId, sourceType) {
     const videoSource = mediaId != null ? state.GL_videoSources.get(String(mediaId)) : null;
     if (!videoSource) return false;
 
     return tryHandleDashFromMediaItem({
         mediaItem: videoSource,
+        sourceType,
         mediaId: String(mediaId),
         isPreview: true
     });
+}
+
+/**
+ * isDashManifestAllowedFor
+ * @description Whether the DASH manifest rule applies to this kind of media:
+ *              with DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY on, only Stories and
+ *              Highlights use it; otherwise every video does.
+ *
+ * @param  {string} sourceType - stories, highlights, reels, video, ...
+ * @return {boolean}
+ */
+function isDashManifestAllowedFor(sourceType) {
+    if (!USER_SETTING.DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY) return true;
+    return sourceType === 'stories' || sourceType === 'highlights';
 }
 
 /**
@@ -1752,12 +1768,14 @@ export async function tryOpenRegisteredVideoInNewTab(mediaId) {
  *              Works for every kind of media item (posts, Reels, Stories, Highlights).
  *              The source with the higher resolution is used; on a tie, the DASH
  *              manifest. Opening in a new tab only goes through here when
- *              NEW_TAB_OPEN_HIGHEST_VIDEO is on as well.
+ *              NEW_TAB_OPEN_HIGHEST_VIDEO is on as well. With
+ *              DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY on, both only apply to
+ *              Stories and Highlights.
  *
  * @param   {Object}   args
  * @param   {Object}   args.mediaItem    - Instagram media item (needs video_dash_manifest).
  * @param   {string}   args.username
- * @param   {string}   args.sourceType
+ * @param   {string}   args.sourceType   - Also decides DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY.
  * @param   {number}   args.timestamp
  * @param   {string}   args.mediaId
  * @param   {boolean}  args.isPreview    - true = new tab; false = download.
@@ -1780,6 +1798,7 @@ export async function tryHandleDashFromMediaItem({
     try {
         if (!USER_SETTING.PREFER_DASH_MANIFEST) return false;
         if (isPreview && !USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO) return false;
+        if (!isDashManifestAllowedFor(sourceType)) return false;
 
         if (!mediaItem?.video_dash_manifest) {
             logger('[DASH]', 'No video_dash_manifest available; falling back to the regular video file', { sourceType, mediaId });

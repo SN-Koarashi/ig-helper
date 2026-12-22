@@ -257,7 +257,7 @@ $(function () {
             }
         }
 
-        if (isVideo && await tryOpenRegisteredVideoInNewTab(mediaId)) {
+        if (isVideo && await tryOpenRegisteredVideoInNewTab(mediaId, $linkA.data('name'))) {
             return;
         }
 

@@ -624,7 +624,7 @@ export function registerPostClickHandlers() {
                 return;
             }
 
-            if ($linkElement.data('type') === 'mp4' && await tryOpenRegisteredVideoInNewTab($linkElement.attr('media-id'))) {
+            if ($linkElement.data('type') === 'mp4' && await tryOpenRegisteredVideoInNewTab($linkElement.attr('media-id'), $linkElement.data('name'))) {
                 return;
             }
 
