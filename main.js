@@ -88,7 +88,7 @@
         'MODIFY_RESOURCE_EXIF': false,
         'MODIFY_VIDEO_VOLUME': false,
         'PREFER_DASH_MANIFEST': false,
-        'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL': false,
+        'NEW_TAB_OPEN_HIGHEST_VIDEO': false,
         'REDIRECT_CLICK_USER_STORY_PICTURE': false,
         'RENAME_PUBLISH_DATE': true,
         'SCROLL_BUTTON': true,
@@ -102,7 +102,7 @@
             'RENAME_PUBLISH_DATE'
         ],
         'PREFER_DASH_MANIFEST': [
-            'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL'
+            'NEW_TAB_OPEN_HIGHEST_VIDEO'
         ]
     };
 
@@ -111,7 +111,8 @@
     const LEGACY_SETTING_MIGRATIONS = {
         'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS': 'PREFER_DASH_MANIFEST',
         'PREFER_DASH_MANIFEST_FOR_REELS_MEDIA_API': 'PREFER_DASH_MANIFEST',
-        'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_REELS_MEDIA_API': 'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL'
+        'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL': 'NEW_TAB_OPEN_HIGHEST_VIDEO',
+        'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_REELS_MEDIA_API': 'NEW_TAB_OPEN_HIGHEST_VIDEO'
     };
 
     const DEFAULT_RENAME_FORMAT = '%USERNAME%-%SOURCE_TYPE%-%SHORTCODE%-%YEAR%%MONTH%%DAY%_%HOUR%%MINUTE%%SECOND%_%ORIGINAL_NAME_FIRST%';
@@ -2805,6 +2806,10 @@
                     return;
                 }
 
+                if ($linkElement.data('type') === 'mp4' && await tryOpenRegisteredVideoInNewTab($linkElement.attr('media-id'))) {
+                    return;
+                }
+
                 const href = $linkElement.data('href');
                 if (href) {
                     openNewTab(replaceSameOriginHost(href));
@@ -4154,7 +4159,16 @@
 
                 if (isVideo && media.video_versions != null) {
                     if (isPreview) {
-                        openNewTab(media.video_versions[0].url);
+                        const handled = await tryHandleDashFromMediaItem({
+                            mediaItem: media,
+                            sourceType: "reels",
+                            mediaId: media.pk ?? media.id,
+                            isPreview: true
+                        });
+
+                        if (!handled) {
+                            openNewTab(media.video_versions[0].url);
+                        }
                     }
                     else {
                         const handled = await tryHandleDashFromMediaItem({
@@ -8981,8 +8995,9 @@
     /**
      * registerVideoSource
      * @description Remember the video sources of a popup list item, keyed by the
-     *              media-id of its <a> element, so that triggerLinkElement() can still
-     *              prefer the DASH manifest when the item is downloaded later.
+     *              media-id of its <a> element, so that triggerLinkElement() and
+     *              tryOpenRegisteredVideoInNewTab() can still prefer the DASH manifest
+     *              when the item is downloaded or opened later.
      *              Only items that have a DASH manifest are kept.
      *
      * @param  {string|number} mediaId
@@ -9008,13 +9023,33 @@
     }
 
     /**
+     * tryOpenRegisteredVideoInNewTab
+     * @description Open a popup list video (see registerVideoSource()) in a new tab
+     *              through tryHandleDashFromMediaItem().
+     *
+     * @param  {string|number} mediaId - media-id of the popup list <a> element.
+     * @return {Promise<boolean>} true if it was opened, false to let the caller open
+     *                            its regular video URL.
+     */
+    async function tryOpenRegisteredVideoInNewTab(mediaId) {
+        const videoSource = mediaId != null ? state.GL_videoSources.get(String(mediaId)) : null;
+        if (!videoSource) return false;
+
+        return tryHandleDashFromMediaItem({
+            mediaItem: videoSource,
+            mediaId: String(mediaId),
+            isPreview: true
+        });
+    }
+
+    /**
      * tryHandleDashFromMediaItem
      * @description Download (or open) a video through selectBestVideoSource() when
      *              PREFER_DASH_MANIFEST is on and the item has a video_dash_manifest.
      *              Works for every kind of media item (posts, Reels, Stories, Highlights).
      *              The source with the higher resolution is used; on a tie, the DASH
      *              manifest. Opening in a new tab only goes through here when
-     *              NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL is on as well.
+     *              NEW_TAB_OPEN_HIGHEST_VIDEO is on as well.
      *
      * @param   {Object}   args
      * @param   {Object}   args.mediaItem    - Instagram media item (needs video_dash_manifest).
@@ -9041,7 +9076,7 @@
     }) {
         try {
             if (!USER_SETTING.PREFER_DASH_MANIFEST) return false;
-            if (isPreview && !USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL) return false;
+            if (isPreview && !USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO) return false;
 
             if (!mediaItem?.video_dash_manifest) {
                 logger('[DASH]', 'No video_dash_manifest available; falling back to the regular video file', { sourceType, mediaId });
@@ -9621,7 +9656,7 @@
                 }
             }
 
-            if (filetype === 'mp4' && downloadOnly && mediaId) {
+            if (filetype === 'mp4' && mediaId) {
                 const videoSource = state.GL_videoSources.get(String(mediaId));
                 if (videoSource) {
                     const handled = await tryHandleDashFromMediaItem({
@@ -9630,7 +9665,7 @@
                         sourceType,
                         timestamp,
                         mediaId,
-                        isPreview: false,
+                        isPreview,
                         shortcode,
                         index,
                         thumbnailURL
@@ -11445,7 +11480,7 @@
                 "MODIFY_RESOURCE_EXIF": "Modify Resource EXIF Properties",
                 "SCROLL_BUTTON": "Enable Scroll Buttons for Reels Page",
                 "PREFER_DASH_MANIFEST": "Prefer DASH Manifest for Higher-Quality Video",
-                "NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL": "Open the Highest-Quality Story/Highlight Video in New Tab (Without Audio)",
+                "NEW_TAB_OPEN_HIGHEST_VIDEO": "Open the Highest-Quality Video in New Tab (May Have No Audio)",
                 "SKIP_VIEW_STORY_CONFIRM": "Skip the Confirmation Page for Viewing a Story/Highlight",
                 "SKIP_SHARED_WITH_YOU_DIALOG": "Skip \"shared this with you\" dialog on shared profile links",
                 "CAPTURE_IMAGE_VIA_MEDIA_CACHE": "Capture Image Resource Using Media Cache",
@@ -11483,7 +11518,7 @@
                 "MODIFY_VIDEO_VOLUME_INTRO": "Modify the video playback volume in Reels and posts (right-click to open the volume setting slider).",
                 "SCROLL_BUTTON_INTRO": "Enable scroll buttons for the lower right corner of the Reels page.",
                 "PREFER_DASH_MANIFEST_INTRO": "When Instagram returns a DASH manifest for a video (posts, Reels, Stories and Highlights), its resolution is compared with the regular video file and the higher one is downloaded; if both have the same resolution, the DASH manifest is used. The DASH video and audio tracks are downloaded separately and muxed into one MP4. If no manifest is available, the regular video file is downloaded instead.",
-                "NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL_INTRO": "When opening a Story or Highlight video in a new tab, open the highest-quality video-only track from the DASH manifest instead of the regular video file. The opened video has no audio.\n\nThis feature only works when [Prefer DASH Manifest for Higher-Quality Video] is set to TRUE.",
+                "NEW_TAB_OPEN_HIGHEST_VIDEO_INTRO": "When opening a video in a new tab (posts, Reels, Stories and Highlights), the highest-quality video-only track from the DASH manifest is compared with the regular video file and the one with the higher resolution is opened; if both are the same, the DASH track is used. A DASH video track has no audio.\n\nThis feature only works when [Prefer DASH Manifest for Higher-Quality Video] is set to TRUE.",
                 "CHECK_FOR_UPDATE_INTRO": "Check for updates when the script is triggered (check every 300 seconds).\nUpdate notifications will be sent as desktop notifications through the browser.",
                 "SKIP_VIEW_STORY_CONFIRM_INTRO": "Automatically skip when confirmation page is shown in story or highlight.",
                 "SKIP_SHARED_WITH_YOU_DIALOG_INTRO": "Automatically click \"Not now\" on the \"X shared this with you\" dialog when opening any ?igsh= links.",
@@ -11834,7 +11869,7 @@
             triggerLinkElement($(this), false);
         });
 
-        $body.on('click', '.IG_POPUP_DIG_BODY .newTab', function () {
+        $body.on('click', '.IG_POPUP_DIG_BODY .newTab', async function () {
             const $this = $(this);
             const $linkA = $this.parent().children('a');
             const mediaId = $linkA.attr('media-id');
@@ -11847,6 +11882,10 @@
                     openNewTab(cached);
                     return;
                 }
+            }
+
+            if (isVideo && await tryOpenRegisteredVideoInNewTab(mediaId)) {
+                return;
             }
 
             openNewTab(replaceSameOriginHost($linkA.data('href')));

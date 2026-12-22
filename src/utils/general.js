@@ -1698,8 +1698,9 @@ export function selectBestVideoSource(videoVersions, videoDashManifest) {
 /**
  * registerVideoSource
  * @description Remember the video sources of a popup list item, keyed by the
- *              media-id of its <a> element, so that triggerLinkElement() can still
- *              prefer the DASH manifest when the item is downloaded later.
+ *              media-id of its <a> element, so that triggerLinkElement() and
+ *              tryOpenRegisteredVideoInNewTab() can still prefer the DASH manifest
+ *              when the item is downloaded or opened later.
  *              Only items that have a DASH manifest are kept.
  *
  * @param  {string|number} mediaId
@@ -1725,13 +1726,33 @@ export function registerVideoSource(mediaId, mediaItem) {
 }
 
 /**
+ * tryOpenRegisteredVideoInNewTab
+ * @description Open a popup list video (see registerVideoSource()) in a new tab
+ *              through tryHandleDashFromMediaItem().
+ *
+ * @param  {string|number} mediaId - media-id of the popup list <a> element.
+ * @return {Promise<boolean>} true if it was opened, false to let the caller open
+ *                            its regular video URL.
+ */
+export async function tryOpenRegisteredVideoInNewTab(mediaId) {
+    const videoSource = mediaId != null ? state.GL_videoSources.get(String(mediaId)) : null;
+    if (!videoSource) return false;
+
+    return tryHandleDashFromMediaItem({
+        mediaItem: videoSource,
+        mediaId: String(mediaId),
+        isPreview: true
+    });
+}
+
+/**
  * tryHandleDashFromMediaItem
  * @description Download (or open) a video through selectBestVideoSource() when
  *              PREFER_DASH_MANIFEST is on and the item has a video_dash_manifest.
  *              Works for every kind of media item (posts, Reels, Stories, Highlights).
  *              The source with the higher resolution is used; on a tie, the DASH
  *              manifest. Opening in a new tab only goes through here when
- *              NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL is on as well.
+ *              NEW_TAB_OPEN_HIGHEST_VIDEO is on as well.
  *
  * @param   {Object}   args
  * @param   {Object}   args.mediaItem    - Instagram media item (needs video_dash_manifest).
@@ -1758,7 +1779,7 @@ export async function tryHandleDashFromMediaItem({
 }) {
     try {
         if (!USER_SETTING.PREFER_DASH_MANIFEST) return false;
-        if (isPreview && !USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL) return false;
+        if (isPreview && !USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO) return false;
 
         if (!mediaItem?.video_dash_manifest) {
             logger('[DASH]', 'No video_dash_manifest available; falling back to the regular video file', { sourceType, mediaId });
@@ -2338,7 +2359,7 @@ export async function triggerLinkElement($element, isPreview = false) {
             }
         }
 
-        if (filetype === 'mp4' && downloadOnly && mediaId) {
+        if (filetype === 'mp4' && mediaId) {
             const videoSource = state.GL_videoSources.get(String(mediaId));
             if (videoSource) {
                 const handled = await tryHandleDashFromMediaItem({
@@ -2347,7 +2368,7 @@ export async function triggerLinkElement($element, isPreview = false) {
                     sourceType,
                     timestamp,
                     mediaId,
-                    isPreview: false,
+                    isPreview,
                     shortcode,
                     index,
                     thumbnailURL

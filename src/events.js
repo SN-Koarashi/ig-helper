@@ -2,7 +2,8 @@ import { state, USER_SETTING, $body, PARENT_CHILD_MAPPING } from "./settings";
 import {
     reloadScript,
     triggerLinkElement, openNewTab, saveFiles, logger, updatePopupSelectionSummary,
-    replaceSameOriginHost, getPopupVideoLinks, setDownloadProgress
+    replaceSameOriginHost, getPopupVideoLinks, setDownloadProgress,
+    tryOpenRegisteredVideoInNewTab
 } from "./utils/general";
 import { onStory, onStoryAll, onStoryThumbnail } from "./functions/story";
 import { onStoryTaggedProfiles } from "./functions/storyTaggedProfiles";
@@ -241,7 +242,7 @@ $(function () {
         triggerLinkElement($(this), false);
     });
 
-    $body.on('click', '.IG_POPUP_DIG_BODY .newTab', function () {
+    $body.on('click', '.IG_POPUP_DIG_BODY .newTab', async function () {
         const $this = $(this);
         const $linkA = $this.parent().children('a');
         const mediaId = $linkA.attr('media-id');
@@ -254,6 +255,10 @@ $(function () {
                 openNewTab(cached);
                 return;
             }
+        }
+
+        if (isVideo && await tryOpenRegisteredVideoInNewTab(mediaId)) {
+            return;
         }
 
         openNewTab(replaceSameOriginHost($linkA.data('href')));

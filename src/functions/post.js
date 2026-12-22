@@ -6,7 +6,8 @@ import {
     replaceSameOriginHost,
     setDownloadProgress,
     triggerReactClickHandler,
-    markContainerPositioned, saveFiles, registerVideoSource
+    markContainerPositioned, saveFiles, registerVideoSource,
+    tryOpenRegisteredVideoInNewTab
 } from "../utils/general";
 import { _i18n } from "../utils/i18n";
 import { openImageViewer } from "../utils/image_viewer";
@@ -620,6 +621,10 @@ export function registerPostClickHandlers() {
 
             if ($linkElement.length === 0) {
                 alert('Cannot find open tab URL. .IG_POPUP_DIG .IG_POPUP_DIG_MAIN .IG_POPUP_DIG_BODY a[data-globalindex="' + (index + 1) + '"] not found.');
+                return;
+            }
+
+            if ($linkElement.data('type') === 'mp4' && await tryOpenRegisteredVideoInNewTab($linkElement.attr('media-id'))) {
                 return;
             }
 

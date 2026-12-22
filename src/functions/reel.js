@@ -136,7 +136,16 @@ export async function onReels(isDownload, isVideo, isPreview, clickedButton) {
 
             if (isVideo && media.video_versions != null) {
                 if (isPreview) {
-                    openNewTab(media.video_versions[0].url);
+                    const handled = await tryHandleDashFromMediaItem({
+                        mediaItem: media,
+                        sourceType: "reels",
+                        mediaId: media.pk ?? media.id,
+                        isPreview: true
+                    });
+
+                    if (!handled) {
+                        openNewTab(media.video_versions[0].url);
+                    }
                 }
                 else {
                     const handled = await tryHandleDashFromMediaItem({
