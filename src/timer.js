@@ -676,6 +676,12 @@ function onPageMutations(mutations) {
                 queued = true;
             }
         }
+		
+        // Content rendered later inside a post that has no buttons yet
+        if (mutation.addedNodes.length && mutation.target.closest('article:not([data-snig])')) {
+            pageQueue.posts = true;
+            queued = true;
+        }
 
         for (const node of mutation.addedNodes) {
             if (node.nodeType !== 1) continue;

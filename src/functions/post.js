@@ -20,6 +20,8 @@ import { getImageFromCache, mediaIdFromURL } from "../utils/image_cache";
 /**
  * onReadyMyDW
  * @description Create an event entry point for the download button for the post.
+ *              The page observer does the main work; the repeating timer here is
+ *              only a low-frequency safety net.
  *
  * @param  {Boolean}  NoDialog    - Check if it not showing the dialog
  * @param  {?Boolean}  hasReferrer - Check if the source of the previous page is a story page
@@ -38,7 +40,7 @@ export function onReadyMyDW(NoDialog, hasReferrer) {
 
     // Whether is Instagram dialog?
     if (NoDialog == false) {
-        const maxCall = 100;
+        const maxCall = 50;
         let i = 0;
 
         state.GL_repeat = setInterval(() => {
@@ -104,10 +106,9 @@ export function onReadyMyDW(NoDialog, hasReferrer) {
                 return;
             }
 
-            logger('onReadyMyDW() Timer', 'repeating to call detection createDownloadButton()');
             createDownloadButton();
             i++;
-        }, 50);
+        }, 100);
     }
     else {
         createDownloadButton();
