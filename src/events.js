@@ -2,7 +2,8 @@ import { state, USER_SETTING, $body, PARENT_CHILD_MAPPING } from "./settings";
 import {
     reloadScript,
     triggerLinkElement, openNewTab, saveFiles, logger, updatePopupSelectionSummary,
-    replaceSameOriginHost, getPopupVideoLinks, setDownloadProgress
+    replaceSameOriginHost, getPopupVideoLinks, setDownloadProgress,
+    tryOpenRegisteredVideoInNewTab
 } from "./utils/general";
 import { onStory, onStoryAll, onStoryThumbnail } from "./functions/story";
 import { onStoryTaggedProfiles } from "./functions/storyTaggedProfiles";
@@ -122,7 +123,7 @@ $(function () {
             e.preventDefault();
         }
 
-        // Hot key [Alt+W] to open/close the key settings dialog - use custom keycode if enabled, fallback to default Alt+C(67)
+        // Hot key [Alt+C] to open/close the hotkey settings dialog - use custom keycode if enabled, fallback to default Alt+C(67)
         let keySettingsHotkeyKeyCode = state.keySettingsHotkeyKeyCode || 67;
         if (e.altKey && e.which == keySettingsHotkeyKeyCode) {
             const $popup = $('.IG_POPUP_DIG');
@@ -141,8 +142,9 @@ $(function () {
             e.preventDefault();
         }
 
-        // Hot key [Alt+R] to reload script (fixed, not customizable)
-        if (e.which == '82' && e.altKey) {
+        // Hot key [Alt+R] to reload script - use custom keycode if enabled, fallback to default Alt+R(82)
+        let reloadScriptKeyCode = state.reloadScriptHotkeyKeyCode || 82;
+        if (e.altKey && e.which == reloadScriptKeyCode) {
             reloadScript();
             e.preventDefault();
         }
@@ -246,7 +248,7 @@ $(function () {
         triggerLinkElement($(this), false);
     });
 
-    $body.on('click', '.IG_POPUP_DIG_BODY .newTab', function () {
+    $body.on('click', '.IG_POPUP_DIG_BODY .newTab', async function () {
         const $this = $(this);
         const $linkA = $this.parent().children('a');
         const mediaId = $linkA.attr('media-id');
@@ -259,6 +261,10 @@ $(function () {
                 openNewTab(cached);
                 return;
             }
+        }
+
+        if (isVideo && await tryOpenRegisteredVideoInNewTab(mediaId, $linkA.data('name'))) {
+            return;
         }
 
         openNewTab(replaceSameOriginHost($linkA.data('href')));
@@ -279,9 +285,9 @@ $(function () {
         }
 
         let postPath = $linkA.data('path') ?? $('#article-id').text();
+        const mediaId = $linkA.first().attr('media-id') || null;
 
         if (USER_SETTING.CAPTURE_IMAGE_VIA_MEDIA_CACHE) {
-            const mediaId = $linkA.first().attr('media-id');
             const cached = (mediaId ? getImageFromCache(mediaId) : null) || (postPath ? getImageFromCache(shortcodeToId(postPath)) : null);
 
             if (cached) {
@@ -291,7 +297,8 @@ $(function () {
                     sourceType: 'thumbnail',
                     timestamp,
                     filetype: 'jpg',
-                    shortcode: postPath
+                    shortcode: postPath,
+                    mediaId
                 });
             }
         }
@@ -303,7 +310,8 @@ $(function () {
                 sourceType: 'thumbnail',
                 timestamp,
                 filetype: 'jpg',
-                shortcode: postPath
+                shortcode: postPath,
+                mediaId
             });
     }
 

@@ -6,7 +6,8 @@
   "author": "SN-Koarashi",
   "license": "GPLv3",
   "scripts": {
-    "build": "node build.js"
+    "build": "node build.js",
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

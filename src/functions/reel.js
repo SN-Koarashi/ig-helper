@@ -1,7 +1,7 @@
 import { USER_SETTING, SVG, state } from "../settings";
 import {
     updateLoadingBar, saveFiles, openNewTab, logger, toggleVolumeSilder,
-    triggerReactClickHandler, markContainerPositioned
+    triggerReactClickHandler, markContainerPositioned, tryHandleDashFromMediaItem
 } from "../utils/general";
 import { getPostMediaWithProvider } from "../utils/api";
 import { filterResourceData } from "./post";
@@ -112,7 +112,8 @@ export async function onReels(isDownload, isVideo, isPreview, clickedButton) {
                         sourceType: 'reels',
                         timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? cachedTimestamp : Date.now(),
                         filetype: 'jpg',
-                        shortcode: reelsPath
+                        shortcode: reelsPath,
+                        mediaId
                     });
                     updateLoadingBar(false);
                     return;
@@ -135,18 +136,40 @@ export async function onReels(isDownload, isVideo, isPreview, clickedButton) {
 
             if (isVideo && media.video_versions != null) {
                 if (isPreview) {
-                    openNewTab(media.video_versions[0].url);
+                    const handled = await tryHandleDashFromMediaItem({
+                        mediaItem: media,
+                        sourceType: "reels",
+                        mediaId: media.pk ?? media.id,
+                        isPreview: true
+                    });
+
+                    if (!handled) {
+                        openNewTab(media.video_versions[0].url);
+                    }
                 }
                 else {
-                    let type = 'mp4';
-                    saveFiles(media.video_versions[0].url, {
+                    const handled = await tryHandleDashFromMediaItem({
+                        mediaItem: media,
                         username: media.owner.username,
                         sourceType: "reels",
                         timestamp,
-                        filetype: type,
+                        mediaId: media.pk ?? media.id,
+                        isPreview: false,
                         shortcode: reelsPath,
                         thumbnailURL: media.image_versions2?.candidates?.[0]?.url
                     });
+
+                    if (!handled) {
+                        saveFiles(media.video_versions[0].url, {
+                            username: media.owner.username,
+                            sourceType: "reels",
+                            timestamp,
+                            filetype: 'mp4',
+                            shortcode: reelsPath,
+                            mediaId: media.pk ?? media.id,
+                            thumbnailURL: media.image_versions2?.candidates?.[0]?.url
+                        });
+                    }
                 }
             }
             else {
@@ -160,7 +183,8 @@ export async function onReels(isDownload, isVideo, isPreview, clickedButton) {
                         sourceType: "reels",
                         timestamp,
                         filetype: type,
-                        shortcode: reelsPath
+                        shortcode: reelsPath,
+                        mediaId: media.pk ?? media.id
                     });
                 }
             }

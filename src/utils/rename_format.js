@@ -22,7 +22,8 @@ export const RENAME_FORMAT_KEYS = [
     'ORIGINAL_NAME',
     'ORIGINAL_NAME_FIRST',
     'INDEX',
-    'UID'
+    'UID',
+    'MEDIA_ID'
 ];
 
 /**
@@ -132,7 +133,8 @@ export function getRenameFormatSamples() {
         'ORIGINAL_NAME': originalName,
         'ORIGINAL_NAME_FIRST': originalName.split('_').at(0),
         'INDEX': '0',
-        'UID': '25025320'
+        'UID': '25025320',
+        'MEDIA_ID': '3456789012345678901'
     };
 }
 

@@ -6,7 +6,8 @@ import {
     replaceSameOriginHost,
     setDownloadProgress,
     triggerReactClickHandler,
-    markContainerPositioned, saveFiles
+    markContainerPositioned, saveFiles, registerVideoSource,
+    tryOpenRegisteredVideoInNewTab
 } from "../utils/general";
 import { _i18n } from "../utils/i18n";
 import { openImageViewer } from "../utils/image_viewer";
@@ -525,7 +526,8 @@ export function registerPostClickHandlers() {
                         sourceType: 'thumbnail',
                         timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                         filetype: 'jpg',
-                        shortcode: postPath
+                        shortcode: postPath,
+                        mediaId: ctx.mediaId
                     });
                     return;
                 }
@@ -619,6 +621,10 @@ export function registerPostClickHandlers() {
 
             if ($linkElement.length === 0) {
                 alert('Cannot find open tab URL. .IG_POPUP_DIG .IG_POPUP_DIG_MAIN .IG_POPUP_DIG_BODY a[data-globalindex="' + (index + 1) + '"] not found.');
+                return;
+            }
+
+            if ($linkElement.data('type') === 'mp4' && await tryOpenRegisteredVideoInNewTab($linkElement.attr('media-id'), $linkElement.data('name'))) {
                 return;
             }
 
@@ -716,7 +722,8 @@ export function registerPostClickHandlers() {
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                             filetype: 'jpg',
                             shortcode: postPath || ctx.code || ctx.mediaId,
-                            index: index + 1
+                            index: index + 1,
+                            mediaId: ctx.mediaId
                         });
 
                         updateLoadingBar(false);
@@ -731,7 +738,8 @@ export function registerPostClickHandlers() {
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                             filetype: 'jpg',
                             shortcode: postPath || ctx.code || ctx.mediaId,
-                            index: index + 1
+                            index: index + 1,
+                            mediaId: ctx.mediaId
                         });
 
                         updateLoadingBar(false);
@@ -905,7 +913,8 @@ export function registerPostClickHandlers() {
                         sourceType: 'photo',
                         timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                         filetype: 'jpg',
-                        shortcode: postPath || ctx.code || ctx.mediaId
+                        shortcode: postPath || ctx.code || ctx.mediaId,
+                        mediaId: ctx.mediaId
                     });
                     $('.IG_POPUP_DIG').remove();
                     return;
@@ -1015,6 +1024,7 @@ export async function createMediaListDOM(postURL, selector, message) {
                 }
                 // Video
                 else {
+                    registerVideoSource(mda.pk, mda);
                     $target.append(`<a media-id="${mda.pk}" datetime="${mda.taken_at || resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${mda.video_versions[0].url}"><img width="100" src="${mda.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
                 }
             });
@@ -1049,6 +1059,7 @@ export async function createMediaListDOM(postURL, selector, message) {
             }
             // Video
             else {
+                registerVideoSource(resource.pk, resource);
                 $target.append(`<a media-id="${resource.pk}" datetime="${resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${resource.video_versions[0].url}"><img width="100" src="${resource.image_versions2?.candidates?.[0]?.url || ''}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
             }
         }

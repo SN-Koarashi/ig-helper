@@ -369,24 +369,10 @@
     background: rgb(var(--ig-secondary-button-hover));
 }
 
-/* Hotkey controls use inline styles, so !important is needed here */
-.globalSettings .hotkey-preset,
+/* Hotkey reset uses the shared .IG_POPUP_DIG button look, just more compact */
 .globalSettings .hotkey-reset {
-    padding: 5px 10px !important;
-    border: 1px solid rgb(var(--ih-line)) !important;
-    border-radius: 8px !important;
-    color: inherit !important;
-    font-size: 13px !important;
-}
-
-.globalSettings .hotkey-preset {
-    background: rgb(var(--ig-primary-background, 255, 255, 255)) !important;
-}
-
-.globalSettings .hotkey-reset {
-    border-color: transparent !important;
-    background: rgb(var(--ig-secondary-button, 239, 239, 239)) !important;
-    font-weight: 600;
+    padding: 5px 12px;
+    font-size: 13px;
 }
 
 .globalSettings:hover>span {

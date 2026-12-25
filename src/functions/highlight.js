@@ -97,15 +97,31 @@ export async function onHighlightsStoryAll() {
                     item.image_versions2.candidates.sort((a, b) => (b.height || 0) - (a.height || 0));
 
                     if (item.is_video || item.video_versions != null) {
+                        // `timestamp` is shared by every item: keep this item's value.
+                        const itemTimestamp = timestamp;
+                        const thumbnailURL = item.image_versions2?.candidates?.[0]?.url;
+
                         (async () => {
-                            await saveFiles(item.video_versions[0].url, {
+                            const handled = await tryHandleDashFromMediaItem({
+                                mediaItem: item,
                                 username,
                                 sourceType: "highlights",
-                                timestamp,
-                                filetype: 'mp4',
-                                shortcode: item.id,
-                                thumbnailURL: item.image_versions2?.candidates?.[0]?.url
+                                timestamp: itemTimestamp,
+                                mediaId: item.id,
+                                isPreview: false,
+                                thumbnailURL
                             });
+
+                            if (!handled) {
+                                await saveFiles(item.video_versions[0].url, {
+                                    username,
+                                    sourceType: "highlights",
+                                    timestamp: itemTimestamp,
+                                    filetype: 'mp4',
+                                    mediaId: item.id,
+                                    thumbnailURL
+                                });
+                            }
                             setDownloadProgress(++complete, totalItems);
                         })();
                     }
@@ -115,7 +131,7 @@ export async function onHighlightsStoryAll() {
                             sourceType: "highlights",
                             timestamp,
                             filetype: 'jpg',
-                            shortcode: item.id
+                            mediaId: item.id
                         }).then(() => {
                             setDownloadProgress(++complete, totalItems);
                         });
@@ -217,7 +233,7 @@ export async function onHighlightsStory(isDownload, isPreview) {
                                 sourceType: "highlights",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: candidateId
+                                mediaId: candidateId
                             });
                         }
 
@@ -357,7 +373,7 @@ export async function onHighlightsStory(isDownload, isPreview) {
                             sourceType: "highlights",
                             timestamp,
                             filetype: 'jpg',
-                            shortcode: mediaId
+                            mediaId: mediaId
                         });
                     }
                     return;
@@ -370,7 +386,7 @@ export async function onHighlightsStory(isDownload, isPreview) {
                     username,
                     sourceType: "highlights",
                     timestamp,
-                    shortcode: mediaId,
+                    mediaId: mediaId,
                     isPreview,
                 });
                 if (handled) {
@@ -393,7 +409,7 @@ export async function onHighlightsStory(isDownload, isPreview) {
                         sourceType: "highlights",
                         timestamp,
                         filetype: 'mp4',
-                        shortcode: mediaId,
+                        mediaId: mediaId,
                         thumbnailURL: getBestCandidateUrl(target)
                     });
                 }
@@ -415,7 +431,7 @@ export async function onHighlightsStory(isDownload, isPreview) {
                         sourceType: "highlights",
                         timestamp,
                         filetype: 'jpg',
-                        shortcode: mediaId
+                        mediaId: mediaId
                     });
                 }
             }
@@ -557,7 +573,7 @@ export async function onHighlightsStoryThumbnail(isDownload) {
                         sourceType: "highlights",
                         timestamp,
                         filetype: 'jpg',
-                        shortcode: candidateId
+                        mediaId: candidateId
                     });
 
                     updateLoadingBar(false);
@@ -683,7 +699,7 @@ export async function onHighlightsStoryThumbnail(isDownload) {
                     sourceType: "highlights",
                     timestamp,
                     filetype: 'jpg',
-                    shortcode: mediaId
+                    mediaId: mediaId
                 });
                 updateLoadingBar(false);
                 return;
@@ -704,7 +720,7 @@ export async function onHighlightsStoryThumbnail(isDownload) {
             sourceType: "highlights",
             timestamp,
             filetype: 'jpg',
-            shortcode: mediaId
+            mediaId: mediaId
         });
 
         updateLoadingBar(false);

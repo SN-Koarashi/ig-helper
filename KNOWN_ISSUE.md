@@ -1,4 +1,0 @@
-- The new Reels page (accessible via the homepage or feed, with a black background and a cinematic glow) still has several issues:
-  - The first video after loading fails to correctly insert the HTML5 controller due to React re-rendering; the button group is also lost after the re-render.
-- Volume adjustment issues in posts, stories, and highlights
-  - This is especially true when switching between the "homepage and feeds" and The New Reels page.

@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.4.9
+// @version            5.5.5
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -87,8 +87,9 @@
         'HTML5_VIDEO_CONTROL': false,
         'MODIFY_RESOURCE_EXIF': false,
         'MODIFY_VIDEO_VOLUME': false,
-        'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS': false,
-        'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL': false,
+        'PREFER_DASH_MANIFEST': false,
+        'NEW_TAB_OPEN_HIGHEST_VIDEO': false,
+        'DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY': false,
         'REDIRECT_CLICK_USER_STORY_PICTURE': false,
         'RENAME_PUBLISH_DATE': true,
         'SCROLL_BUTTON': true,
@@ -101,14 +102,19 @@
         'AUTO_RENAME': [
             'RENAME_PUBLISH_DATE'
         ],
-        'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS': [
-            'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL'
+        'PREFER_DASH_MANIFEST': [
+            'NEW_TAB_OPEN_HIGHEST_VIDEO',
+            'DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY'
         ]
     };
 
+    // Legacy name -> current name. When several legacy names map to the same current
+    // name, list the newest first: the first one found is the one that is kept.
     const LEGACY_SETTING_MIGRATIONS = {
-        'PREFER_DASH_MANIFEST_FOR_REELS_MEDIA_API': 'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS',
-        'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_REELS_MEDIA_API': 'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL'
+        'PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS': 'PREFER_DASH_MANIFEST',
+        'PREFER_DASH_MANIFEST_FOR_REELS_MEDIA_API': 'PREFER_DASH_MANIFEST',
+        'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL': 'NEW_TAB_OPEN_HIGHEST_VIDEO',
+        'NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_REELS_MEDIA_API': 'NEW_TAB_OPEN_HIGHEST_VIDEO'
     };
 
     const DEFAULT_RENAME_FORMAT = '%USERNAME%-%SOURCE_TYPE%-%SHORTCODE%-%YEAR%%MONTH%%DAY%_%HOUR%%MINUTE%%SECOND%_%ORIGINAL_NAME_FIRST%';
@@ -117,6 +123,8 @@
     const IMAGE_CACHE_MAX_AGE = 12 * 60 * 60 * 1000;
     const IMAGE_MAX_CACHE_ITEMS = 500;
     const POST_CACHE_MAX_ITEMS = 30;
+    // Video sources (video_versions + video_dash_manifest) kept for popup list items.
+    const VIDEO_SOURCE_MAX_CACHE_ITEMS = 100;
 
     const USER_ID_CACHE_KEY = 'USER_IDS_STORED';
     const USER_ID_MAX_CACHE_ITEMS = 1000;
@@ -231,6 +239,9 @@
         // Filled from IndexedDB by initPersistentCache(); empty until then.
         GL_imageCache: {},
         GL_userIdCache: {},
+        // Media ID -> { video_versions, video_dash_manifest } of popup list videos,
+        // so a popup download can still pick the DASH manifest (see registerVideoSource()).
+        GL_videoSources: new Map(),
         GL_weakCache: {
             overlay: new WeakMap(),
             mutedButton: new WeakMap(),
@@ -239,13 +250,24 @@
         settingsHotkeyKeyCode: (GM_getValue('G_HOTKEY_SETTINGS_KEYCODE')) ? GM_getValue('G_HOTKEY_SETTINGS_KEYCODE') : 87,
         keySettingsHotkeyKeyCode: (GM_getValue('G_HOTKEY_KEY_SETTINGS_KEYCODE')) ? GM_getValue('G_HOTKEY_KEY_SETTINGS_KEYCODE') : 67,
         downloadStoryHotkeyKeyCode: (GM_getValue('G_HOTKEY_DOWNLOAD_STORY_KEYCODE')) ? GM_getValue('G_HOTKEY_DOWNLOAD_STORY_KEYCODE') : 83,
+        reloadScriptHotkeyKeyCode: (GM_getValue('G_HOTKEY_RELOAD_SCRIPT_KEYCODE')) ? GM_getValue('G_HOTKEY_RELOAD_SCRIPT_KEYCODE') : 82,
         /**
          * resourceObserver
          * @description A single IntersectionObserver shared by all posts. It replaces the
          *              per-post IntersectionObserver + MutationObserver pairs, which kept
          *              detached posts alive while scrolling through a long feed.
          */
-        resourceObserver: null
+        resourceObserver: null,
+        /**
+         * translationCache
+         * @description Result of translateText(). Rebuilding it sorts and joins every
+         *              translation, and _i18n() is called several times per post, so it
+         *              is built once and reset (set to null) whenever state.locale changes.
+         */
+        translationCache: null,
+        // Pathname the image viewer was opened on (null while it is closed); used by
+        // handleRouteChange() to close the viewer when the user navigates away.
+        imageViewerPathname: null
     };
 
     // Observer state (module scope so it exists before the first route check)
@@ -291,7 +313,7 @@
 
         getTranslationText(state.lang).then((res) => {
             state.locale[state.lang] = res;
-            translationCache = null;
+            state.translationCache = null;
             repaintingTranslations();
             registerMenuCommand();
             checkingScriptUpdate(300);
@@ -414,7 +436,7 @@
         // the pathname changes (back/forward, SPA navigation), just like the injected
         // buttons. Query-only changes (e.g. ?img_index= on a carousel) keep it open.
         // Done before any early return below, so excluded routes are covered too.
-        if (imageViewerPathname && imageViewerPathname !== location.pathname) {
+        if (state.imageViewerPathname && state.imageViewerPathname !== location.pathname) {
             removeImageViewer();
         }
 
@@ -1544,15 +1566,31 @@
                         item.image_versions2.candidates.sort((a, b) => (b.height || 0) - (a.height || 0));
 
                         if (item.is_video || item.video_versions != null) {
+                            // `timestamp` is shared by every item: keep this item's value.
+                            const itemTimestamp = timestamp;
+                            const thumbnailURL = item.image_versions2?.candidates?.[0]?.url;
+
                             (async () => {
-                                await saveFiles(item.video_versions[0].url, {
+                                const handled = await tryHandleDashFromMediaItem({
+                                    mediaItem: item,
                                     username,
                                     sourceType: "highlights",
-                                    timestamp,
-                                    filetype: 'mp4',
-                                    shortcode: item.id,
-                                    thumbnailURL: item.image_versions2?.candidates?.[0]?.url
+                                    timestamp: itemTimestamp,
+                                    mediaId: item.id,
+                                    isPreview: false,
+                                    thumbnailURL
                                 });
+
+                                if (!handled) {
+                                    await saveFiles(item.video_versions[0].url, {
+                                        username,
+                                        sourceType: "highlights",
+                                        timestamp: itemTimestamp,
+                                        filetype: 'mp4',
+                                        mediaId: item.id,
+                                        thumbnailURL
+                                    });
+                                }
                                 setDownloadProgress(++complete, totalItems);
                             })();
                         }
@@ -1562,7 +1600,7 @@
                                 sourceType: "highlights",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: item.id
+                                mediaId: item.id
                             }).then(() => {
                                 setDownloadProgress(++complete, totalItems);
                             });
@@ -1664,7 +1702,7 @@
                                     sourceType: "highlights",
                                     timestamp,
                                     filetype: 'jpg',
-                                    shortcode: candidateId
+                                    mediaId: candidateId
                                 });
                             }
 
@@ -1804,7 +1842,7 @@
                                 sourceType: "highlights",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: mediaId
+                                mediaId: mediaId
                             });
                         }
                         return;
@@ -1817,7 +1855,7 @@
                         username,
                         sourceType: "highlights",
                         timestamp,
-                        shortcode: mediaId,
+                        mediaId: mediaId,
                         isPreview,
                     });
                     if (handled) {
@@ -1840,7 +1878,7 @@
                             sourceType: "highlights",
                             timestamp,
                             filetype: 'mp4',
-                            shortcode: mediaId,
+                            mediaId: mediaId,
                             thumbnailURL: getBestCandidateUrl(target)
                         });
                     }
@@ -1862,7 +1900,7 @@
                             sourceType: "highlights",
                             timestamp,
                             filetype: 'jpg',
-                            shortcode: mediaId
+                            mediaId: mediaId
                         });
                     }
                 }
@@ -2004,7 +2042,7 @@
                             sourceType: "highlights",
                             timestamp,
                             filetype: 'jpg',
-                            shortcode: candidateId
+                            mediaId: candidateId
                         });
 
                         updateLoadingBar(false);
@@ -2130,7 +2168,7 @@
                         sourceType: "highlights",
                         timestamp,
                         filetype: 'jpg',
-                        shortcode: mediaId
+                        mediaId: mediaId
                     });
                     updateLoadingBar(false);
                     return;
@@ -2151,7 +2189,7 @@
                 sourceType: "highlights",
                 timestamp,
                 filetype: 'jpg',
-                shortcode: mediaId
+                mediaId: mediaId
             });
 
             updateLoadingBar(false);
@@ -2672,7 +2710,8 @@
                             sourceType: 'thumbnail',
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                             filetype: 'jpg',
-                            shortcode: postPath
+                            shortcode: postPath,
+                            mediaId: ctx.mediaId
                         });
                         return;
                     }
@@ -2766,6 +2805,10 @@
 
                 if ($linkElement.length === 0) {
                     alert('Cannot find open tab URL. .IG_POPUP_DIG .IG_POPUP_DIG_MAIN .IG_POPUP_DIG_BODY a[data-globalindex="' + (index + 1) + '"] not found.');
+                    return;
+                }
+
+                if ($linkElement.data('type') === 'mp4' && await tryOpenRegisteredVideoInNewTab($linkElement.attr('media-id'), $linkElement.data('name'))) {
                     return;
                 }
 
@@ -2863,7 +2906,8 @@
                                 timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                                 filetype: 'jpg',
                                 shortcode: postPath || ctx.code || ctx.mediaId,
-                                index: index + 1
+                                index: index + 1,
+                                mediaId: ctx.mediaId
                             });
 
                             updateLoadingBar(false);
@@ -2878,7 +2922,8 @@
                                 timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                                 filetype: 'jpg',
                                 shortcode: postPath || ctx.code || ctx.mediaId,
-                                index: index + 1
+                                index: index + 1,
+                                mediaId: ctx.mediaId
                             });
 
                             updateLoadingBar(false);
@@ -3052,7 +3097,8 @@
                             sourceType: 'photo',
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? publish_time : new Date().getTime(),
                             filetype: 'jpg',
-                            shortcode: postPath || ctx.code || ctx.mediaId
+                            shortcode: postPath || ctx.code || ctx.mediaId,
+                            mediaId: ctx.mediaId
                         });
                         $('.IG_POPUP_DIG').remove();
                         return;
@@ -3162,6 +3208,7 @@
                     }
                     // Video
                     else {
+                        registerVideoSource(mda.pk, mda);
                         $target.append(`<a media-id="${mda.pk}" datetime="${mda.taken_at || resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${mda.video_versions[0].url}"><img width="100" src="${mda.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
                     }
                 });
@@ -3196,6 +3243,7 @@
                 }
                 // Video
                 else {
+                    registerVideoSource(resource.pk, resource);
                     $target.append(`<a media-id="${resource.pk}" datetime="${resource.taken_at}" data-blob="true" data-needed="direct" data-path="${resourceShortcode}" data-name="video" data-type="mp4" data-username="${resource.owner.username}" data-globalIndex="${idx}" href="javascript:;" data-href="${resource.video_versions[0].url}"><img width="100" src="${resource.image_versions2?.candidates?.[0]?.url || ''}" /><br/>- <span data-ih-locale="VID">${_i18n("VID")}</span> ${idx} -</a>`);
                 }
             }
@@ -4089,7 +4137,8 @@
                             sourceType: 'reels',
                             timestamp: USER_SETTING.RENAME_PUBLISH_DATE ? cachedTimestamp : Date.now(),
                             filetype: 'jpg',
-                            shortcode: reelsPath
+                            shortcode: reelsPath,
+                            mediaId
                         });
                         updateLoadingBar(false);
                         return;
@@ -4112,18 +4161,40 @@
 
                 if (isVideo && media.video_versions != null) {
                     if (isPreview) {
-                        openNewTab(media.video_versions[0].url);
+                        const handled = await tryHandleDashFromMediaItem({
+                            mediaItem: media,
+                            sourceType: "reels",
+                            mediaId: media.pk ?? media.id,
+                            isPreview: true
+                        });
+
+                        if (!handled) {
+                            openNewTab(media.video_versions[0].url);
+                        }
                     }
                     else {
-                        let type = 'mp4';
-                        saveFiles(media.video_versions[0].url, {
+                        const handled = await tryHandleDashFromMediaItem({
+                            mediaItem: media,
                             username: media.owner.username,
                             sourceType: "reels",
                             timestamp,
-                            filetype: type,
+                            mediaId: media.pk ?? media.id,
+                            isPreview: false,
                             shortcode: reelsPath,
                             thumbnailURL: media.image_versions2?.candidates?.[0]?.url
                         });
+
+                        if (!handled) {
+                            saveFiles(media.video_versions[0].url, {
+                                username: media.owner.username,
+                                sourceType: "reels",
+                                timestamp,
+                                filetype: 'mp4',
+                                shortcode: reelsPath,
+                                mediaId: media.pk ?? media.id,
+                                thumbnailURL: media.image_versions2?.candidates?.[0]?.url
+                            });
+                        }
                     }
                 }
                 else {
@@ -4137,7 +4208,8 @@
                             sourceType: "reels",
                             timestamp,
                             filetype: type,
-                            shortcode: reelsPath
+                            shortcode: reelsPath,
+                            mediaId: media.pk ?? media.id
                         });
                     }
                 }
@@ -5144,10 +5216,11 @@
                 item.image_versions2.candidates.sort((a, b) => (b.height || 0) - (a.height || 0));
 
                 if (item.is_video || item.video_versions != null) {
-                    $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="mp4" data-username="${username}" data-path="${item.id}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.video_versions[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="VID">${_i18n("VID")}</span> ${idx} -</a>`);
+                    registerVideoSource(item.id, item);
+                    $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="mp4" data-username="${username}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.video_versions[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="VID">${_i18n("VID")}</span> ${idx} -</a>`);
                 }
                 else {
-                    $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="jpg" data-username="${username}" data-path="${item.id}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.image_versions2.candidates[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="IMG">${_i18n("IMG")}</span> ${idx} -</a>`);
+                    $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="jpg" data-username="${username}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.image_versions2.candidates[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="IMG">${_i18n("IMG")}</span> ${idx} -</a>`);
                 }
             });
 
@@ -5215,16 +5288,33 @@
                         item.image_versions2.candidates.sort((a, b) => (b.height || 0) - (a.height || 0));
 
                         if (item.is_video || item.video_versions != null) {
-                            saveFiles(item.video_versions[0].url, {
-                                username,
-                                sourceType: "stories",
-                                timestamp,
-                                filetype: 'mp4',
-                                shortcode: item.id,
-                                thumbnailURL: item.image_versions2?.candidates?.[0]?.url
-                            }).then(() => {
+                            // `timestamp` is shared by every item: keep this item's value.
+                            const itemTimestamp = timestamp;
+                            const thumbnailURL = item.image_versions2?.candidates?.[0]?.url;
+
+                            (async () => {
+                                const handled = await tryHandleDashFromMediaItem({
+                                    mediaItem: item,
+                                    username,
+                                    sourceType: "stories",
+                                    timestamp: itemTimestamp,
+                                    mediaId: item.id,
+                                    isPreview: false,
+                                    thumbnailURL
+                                });
+
+                                if (!handled) {
+                                    await saveFiles(item.video_versions[0].url, {
+                                        username,
+                                        sourceType: "stories",
+                                        timestamp: itemTimestamp,
+                                        filetype: 'mp4',
+                                        mediaId: item.id,
+                                        thumbnailURL
+                                    });
+                                }
                                 setDownloadProgress(++complete, totalItems);
-                            });
+                            })();
                         }
                         else {
                             saveFiles(item.image_versions2.candidates[0].url, {
@@ -5232,7 +5322,7 @@
                                 sourceType: "stories",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: item.id
+                                mediaId: item.id
                             }).then(() => {
                                 setDownloadProgress(++complete, totalItems);
                             });
@@ -5392,7 +5482,7 @@
                                     sourceType: "stories",
                                     timestamp,
                                     filetype: 'jpg',
-                                    shortcode: candidateId
+                                    mediaId: candidateId
                                 });
                             }
 
@@ -5587,7 +5677,7 @@
                             username,
                             sourceType: "stories",
                             timestamp,
-                            shortcode: mediaId,
+                            mediaId: mediaId,
                             isPreview,
                         });
 
@@ -5604,13 +5694,13 @@
                                 sourceType: "stories",
                                 timestamp,
                                 filetype: 'mp4',
-                                shortcode: mediaId,
+                                mediaId: mediaId,
                                 thumbnailURL: getBestCandidateUrl(mediaItem)
                             });
                         }
                     }
                     else {
-    					const bestStoryImgUrl = getBestCandidateUrl(mediaItem);
+                        const bestStoryImgUrl = getBestCandidateUrl(mediaItem);
                         if (isPreview) {
                             openNewTab(bestStoryImgUrl);
                         }
@@ -5620,7 +5710,7 @@
                                 sourceType: "stories",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: mediaId
+                                mediaId: mediaId
                             });
                         }
                     }
@@ -5829,7 +5919,7 @@
                             sourceType: "thumbnail",
                             timestamp,
                             filetype: type,
-                            shortcode: candidateId
+                            mediaId: candidateId
                         });
 
                         updateLoadingBar(false);
@@ -5990,7 +6080,7 @@
                 sourceType: "thumbnail",
                 timestamp,
                 filetype: type,
-                shortcode: mediaId
+                mediaId: mediaId
             });
 
             updateLoadingBar(false);
@@ -8559,6 +8649,7 @@
      * @param  {String}  metadata.shortcode
      * @param  {Integer|null}  metadata.index
      * @param  {String|null}  metadata.uid
+     * @param  {String|null}  metadata.mediaId
      * @return {Promise}
      */
     function saveFiles(downloadLink, metadata) {
@@ -8566,12 +8657,19 @@
             setTimeout(() => {
                 updateLoadingBar(true);
 
+                // Only posts can fall back to a numeric Media ID here (postPath || code || mediaId);
+                // turn it back into the real post shortcode. Stories/highlights have no shortcode
+                // and pass their ID as metadata.mediaId instead.
                 if (metadata?.shortcode?.match(/^\d+$/) != null) {
                     metadata.shortcode = idToShortcode(metadata.shortcode);
                 }
 
-                const downloadName = getSaveFileName(downloadLink, metadata);
                 const { filetype, shortcode, sourceType } = metadata;
+                // GM_download gives no blob before saving, so the image format comes from the URL.
+                const downloadName = getSaveFileName(downloadLink, {
+                    ...metadata,
+                    filetype: resolveImageFiletype(filetype, { url: downloadLink })
+                });
 
                 // JPEG photos that need their EXIF rewritten must go through fetch()
                 const needsExifRewrite =
@@ -8633,7 +8731,7 @@
 
     /**
      * parseDashManifest
-     * @description Parse Instagram Stories GraphQL video_dash_manifest (MPD XML).
+     * @description Parse an Instagram video_dash_manifest (MPD XML).
      *              Returns best video/audio representation URLs.
      *
      * @param  {string} mpdXml
@@ -8765,24 +8863,30 @@
         throw new Error('Unexpected output buffer type');
     }
 
-    async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, timestamp, shortcode, thumbnailURL) {
+    /**
+     * downloadDashStreams
+     * @description Download a DASH video track and, when there is one, its audio track,
+     *              muxed into one MP4. Without an audio track the video track is saved
+     *              as is; if muxing fails both tracks are saved separately.
+     *
+     * @param  {string}  videoUrl
+     * @param  {string=} audioUrl
+     * @param  {Object}  metadata - Same metadata as saveFiles(); filetype is set here.
+     * @return {Promise<boolean>}
+     */
+    async function downloadDashStreams(videoUrl, audioUrl, metadata) {
+        const videoMetadata = { ...metadata, filetype: 'mp4' };
+
         logger('[DASH]', 'downloadDashStreams()', {
             videoUrl: videoUrl,
             audioUrl: audioUrl || null,
-            sourceType,
-            shortcode
+            sourceType: metadata.sourceType,
+            mediaId: metadata.mediaId
         });
 
         if (!audioUrl) {
             logger('[DASH]', 'Downloaded DASH video only (no audio rep / has_audio=false).');
-            await saveFiles(videoUrl, {
-                username,
-                sourceType,
-                timestamp,
-                filetype: 'mp4',
-                shortcode,
-                thumbnailURL
-            });
+            await saveFiles(videoUrl, videoMetadata);
             return true;
         }
 
@@ -8797,121 +8901,247 @@
             const mergedBuf = await muxDashVideoAudioToMp4(vBuf, aBuf);
             const mergedBlob = new Blob([mergedBuf], { type: 'video/mp4' });
 
-            await createSaveFileElement(videoUrl, mergedBlob, { username, sourceType, timestamp, filetype: 'mp4', shortcode, thumbnailURL });
+            await createSaveFileElement(videoUrl, mergedBlob, videoMetadata);
             logger('[DASH]', 'Merged MP4 download triggered.');
             return true;
         } catch (e) {
             logger('[DASH]', 'Mux failed -> fallback to separate downloads', e?.message || e);
-            await saveFiles(videoUrl, {
-                username,
-                sourceType,
-                timestamp,
-                filetype: 'mp4',
-                shortcode,
-                thumbnailURL
-            });
+            await saveFiles(videoUrl, videoMetadata);
             // Same base name as the video (extension aside) is intentional here,
             // consistent with how these two fallback downloads already shared a
             // base name under AUTO_RENAME before this setting existed.
-            await saveFiles(audioUrl, {
-                username,
-                sourceType,
-                timestamp,
-                filetype: 'm4a',
-                shortcode,
-                thumbnailURL
-            });
+            await saveFiles(audioUrl, { ...metadata, filetype: 'm4a' });
             return true;
         }
     }
 
     /**
-     * tryHandleDashFromMediaItem
-     * @description Centralized DASH handling for Instagram Stories GraphQL items.
-     *              Uses video_dash_manifest when present.
-     *              Picks best video by resolution (height/width), then bandwidth.
-     *              Audio is optional.
+     * getVideoPixelCount
+     * @description Resolution of a video as its pixel count (width x height), so that
+     *              portrait and landscape videos compare the same way.
      *
-     * @param   {Object}                    args
-     * @param   {Object}                    args.mediaItem   - Instagram Stories GraphQL item.
-     * @param   {string}                    args.username
-     * @param   {string}                    args.sourceType
-     * @param   {number}                    args.timestamp
-     * @param   {string}                    args.shortcode
-     * @param   {boolean}                   args.isPreview   - true = new tab; false = download.
-     * @param   {number=}                   args.index
-     * @return  {Promise<boolean>} true if DASH path handled it, false to let caller fallback.
+     * @param  {{ width?: number|string, height?: number|string }} video
+     * @return {number} 0 when the size is unknown.
+     */
+    function getVideoPixelCount(video) {
+        const width = parseInt(video?.width, 10) || 0;
+        const height = parseInt(video?.height, 10) || 0;
+        return width * height;
+    }
+
+    /**
+     * selectBestVideoSource
+     * @description Pick the highest-resolution video source of a media item, out of its
+     *              progressive files (video_versions) and its DASH manifest
+     *              (video_dash_manifest). When both have the same resolution, the DASH
+     *              manifest wins. A source whose size is unknown counts as resolution 0.
+     *
+     * @param  {Array<{url: string, width?: number, height?: number}>=} videoVersions - video_versions
+     * @param  {string=} videoDashManifest - video_dash_manifest (MPD XML)
+     * @return {?{
+     *     source: 'dash'|'progressive',
+     *     videoUrl: string,
+     *     audioUrl: ?string,
+     *     width: number,
+     *     height: number
+     * }} null when neither source has a usable URL. audioUrl is only set for 'dash'
+     *    (and only when the manifest has an audio track): a progressive file already
+     *    carries its audio.
+     */
+    function selectBestVideoSource(videoVersions, videoDashManifest) {
+        // Highest resolution among video_versions; on a tie keep the earlier entry,
+        // since Instagram lists its preferred file first.
+        let progressive = null;
+        for (const version of (Array.isArray(videoVersions) ? videoVersions : [])) {
+            if (!version?.url) continue;
+            if (!progressive || getVideoPixelCount(version) > getVideoPixelCount(progressive)) {
+                progressive = version;
+            }
+        }
+
+        const dash = videoDashManifest ? parseDashManifest(videoDashManifest) : null;
+        const dashVideo = dash?.video?.url ? dash.video : null;
+
+        const progressivePixels = getVideoPixelCount(progressive);
+        const dashPixels = getVideoPixelCount(dashVideo);
+
+        logger('[DASH]', 'selectBestVideoSource()', {
+            progressive: progressive ? { width: progressive.width, height: progressive.height } : null,
+            dash: dashVideo ? { width: dashVideo.width, height: dashVideo.height, bandwidth: dashVideo.bandwidth, codecs: dashVideo.codecs } : null,
+            dashAudio: dash?.audio ? { bandwidth: dash.audio.bandwidth, codecs: dash.audio.codecs } : null
+        });
+
+        if (dashVideo && (!progressive || dashPixels >= progressivePixels)) {
+            return {
+                source: 'dash',
+                videoUrl: dashVideo.url,
+                audioUrl: dash.audio?.url || null,
+                width: dashVideo.width,
+                height: dashVideo.height
+            };
+        }
+
+        if (progressive) {
+            return {
+                source: 'progressive',
+                videoUrl: progressive.url,
+                audioUrl: null,
+                width: parseInt(progressive.width, 10) || 0,
+                height: parseInt(progressive.height, 10) || 0
+            };
+        }
+
+        return null;
+    }
+
+    /**
+     * registerVideoSource
+     * @description Remember the video sources of a popup list item, keyed by the
+     *              media-id of its <a> element, so that triggerLinkElement() and
+     *              tryOpenRegisteredVideoInNewTab() can still prefer the DASH manifest
+     *              when the item is downloaded or opened later.
+     *              Only items that have a DASH manifest are kept.
+     *
+     * @param  {string|number} mediaId
+     * @param  {Object}        mediaItem - Instagram media item.
+     * @return {void}
+     */
+    function registerVideoSource(mediaId, mediaItem) {
+        if (mediaId == null || !mediaItem?.video_dash_manifest) return;
+
+        const key = String(mediaId);
+        const sources = state.GL_videoSources;
+
+        // Re-insert so that the entry counts as the newest one.
+        sources.delete(key);
+        sources.set(key, {
+            video_versions: mediaItem.video_versions,
+            video_dash_manifest: mediaItem.video_dash_manifest
+        });
+
+        while (sources.size > VIDEO_SOURCE_MAX_CACHE_ITEMS) {
+            sources.delete(sources.keys().next().value);
+        }
+    }
+
+    /**
+     * tryOpenRegisteredVideoInNewTab
+     * @description Open a popup list video (see registerVideoSource()) in a new tab
+     *              through tryHandleDashFromMediaItem().
+     *
+     * @param  {string|number} mediaId    - media-id of the popup list <a> element.
+     * @param  {string}        sourceType - data-name of that element (e.g. stories, highlights, video).
+     * @return {Promise<boolean>} true if it was opened, false to let the caller open
+     *                            its regular video URL.
+     */
+    async function tryOpenRegisteredVideoInNewTab(mediaId, sourceType) {
+        const videoSource = mediaId != null ? state.GL_videoSources.get(String(mediaId)) : null;
+        if (!videoSource) return false;
+
+        return tryHandleDashFromMediaItem({
+            mediaItem: videoSource,
+            sourceType,
+            mediaId: String(mediaId),
+            isPreview: true
+        });
+    }
+
+    /**
+     * isDashManifestAllowedFor
+     * @description Whether the DASH manifest rule applies to this kind of media:
+     *              with DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY on, only Stories and
+     *              Highlights use it; otherwise every video does.
+     *
+     * @param  {string} sourceType - stories, highlights, reels, video, ...
+     * @return {boolean}
+     */
+    function isDashManifestAllowedFor(sourceType) {
+        if (!USER_SETTING.DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY) return true;
+        return sourceType === 'stories' || sourceType === 'highlights';
+    }
+
+    /**
+     * tryHandleDashFromMediaItem
+     * @description Download (or open) a video through selectBestVideoSource() when
+     *              PREFER_DASH_MANIFEST is on and the item has a video_dash_manifest.
+     *              Works for every kind of media item (posts, Reels, Stories, Highlights).
+     *              The source with the higher resolution is used; on a tie, the DASH
+     *              manifest. Opening in a new tab only goes through here when
+     *              NEW_TAB_OPEN_HIGHEST_VIDEO is on as well. With
+     *              DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY on, both only apply to
+     *              Stories and Highlights.
+     *
+     * @param   {Object}   args
+     * @param   {Object}   args.mediaItem    - Instagram media item (needs video_dash_manifest).
+     * @param   {string}   args.username
+     * @param   {string}   args.sourceType   - Also decides DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY.
+     * @param   {number}   args.timestamp
+     * @param   {string}   args.mediaId
+     * @param   {boolean}  args.isPreview    - true = new tab; false = download.
+     * @param   {string=}  args.shortcode    - Post/Reel shortcode, for the file name.
+     * @param   {number=}  args.index
+     * @param   {string=}  args.thumbnailURL - Defaults to the item's best image candidate.
+     * @return  {Promise<boolean>} true if it was handled here, false to let the caller fall back.
      */
     async function tryHandleDashFromMediaItem({
         mediaItem,
         username,
         sourceType,
         timestamp,
-        shortcode,
+        mediaId,
         isPreview,
-        index
+        shortcode,
+        index,
+        thumbnailURL
     }) {
         try {
-            const dashEnabled =
-                USER_SETTING.PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS ||
-                USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL;
-            if (!dashEnabled) return false;
+            if (!USER_SETTING.PREFER_DASH_MANIFEST) return false;
+            if (isPreview && !USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO) return false;
+            if (!isDashManifestAllowedFor(sourceType)) return false;
 
             if (!mediaItem?.video_dash_manifest) {
-                logger('[DASH]', 'No video_dash_manifest available; falling back to progressive video_versions[0]', { apiKind: 'reels_media' });
-                return false;
-            }
-            if (!mediaItem?.video_versions) return false;
-
-            const best = parseDashManifest(mediaItem.video_dash_manifest);
-            const vUrl = best?.video?.url || '';
-            const aUrl = best?.audio?.url || '';
-
-            if (!vUrl) {
+                logger('[DASH]', 'No video_dash_manifest available; falling back to the regular video file', { sourceType, mediaId });
                 return false;
             }
 
-            const thumbnailURL = getBestCandidateUrl(mediaItem);
+            const best = selectBestVideoSource(mediaItem.video_versions, mediaItem.video_dash_manifest);
+            if (!best) return false;
 
-            logger('[DASH]', 'best reps selected', {
-                apiKind: 'reels_media',
-                video: best.video ? { height: best.video.height, width: best.video.width, bandwidth: best.video.bandwidth, codecs: best.video.codecs } : null,
-                audio: best.audio ? { bandwidth: best.audio.bandwidth, codecs: best.audio.codecs } : '(none)'
+            logger('[DASH]', 'best source selected', {
+                sourceType,
+                mediaId,
+                source: best.source,
+                width: best.width,
+                height: best.height,
+                hasAudioTrack: !!best.audioUrl
             });
 
             if (isPreview) {
-                // When "open highest-quality video in new tab (no
-                // audio)" option is on, open the highest-bitrate video-only track;
-                // otherwise fall back to the standard preview URL (video_versions[0]).
-                const openHighestVideoOnly = USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL;
-
-                if (openHighestVideoOnly) {
-                    logger('[DASH]', 'preview -> open highest-quality VIDEO-ONLY track (no audio)');
-                    openNewTab(vUrl);
-                } else {
-                    const fallbackUrl = mediaItem.video_versions?.[0]?.url || vUrl;
-                    logger('[DASH]', 'preview -> open progressive video_versions[0] (default)');
-                    openNewTab(fallbackUrl);
-                }
+                // A DASH video track has no audio; a progressive file does.
+                logger('[DASH]', `preview -> open ${best.source} video`);
+                openNewTab(best.videoUrl);
                 return true;
             }
 
-            if (!aUrl) {
-                logger('[DASH]', 'download mode -> VIDEO-ONLY DASH (no audio rep)');
-                await saveFiles(vUrl, {
-                    username,
-                    sourceType,
-                    timestamp,
-                    filetype: 'mp4',
-                    shortcode,
-                    index,
-                    thumbnailURL
-                });
+            const metadata = {
+                username,
+                sourceType,
+                timestamp,
+                filetype: 'mp4',
+                shortcode,
+                mediaId,
+                index,
+                thumbnailURL: thumbnailURL || getBestCandidateUrl(mediaItem)
+            };
+
+            if (best.source === 'progressive') {
+                logger('[DASH]', 'download mode -> progressive video (higher resolution than DASH)');
+                await saveFiles(best.videoUrl, metadata);
                 return true;
             }
 
-            logger('[DASH]', 'download mode -> DASH video+audio');
-            await downloadDashStreams(vUrl, aUrl, username, sourceType, timestamp, shortcode, thumbnailURL);
+            logger('[DASH]', 'download mode -> DASH');
+            await downloadDashStreams(best.videoUrl, best.audioUrl, metadata);
             return true;
         } catch (e) {
             logger('[DASH]', 'tryHandleDashFromMediaItem failed -> fallback', e?.message || e);
@@ -8978,7 +9208,7 @@
      * @return {String}  The generated filename
      */
     function getSaveFileName(downloadLink, metadata) {
-        let { username, sourceType, timestamp, filetype, shortcode, index, uid, thumbnailURL } = metadata;
+        let { username, sourceType, timestamp, filetype, shortcode, index, uid, mediaId, thumbnailURL } = metadata;
 
         /*
          * MATCH_VIDEO_FILENAME_TO_THUMBNAIL: for video files (and the .m4a
@@ -9026,6 +9256,7 @@
             '%ORIGINAL_NAME_FIRST%': original_name.split('_').at(0),
             '%INDEX%': index.toString(),
             '%UID%': uid || '',
+            '%MEDIA_ID%': resolveMediaId(mediaId, shortcode),
         };
 
         // eslint-disable-next-line no-useless-escape
@@ -9043,6 +9274,83 @@
         return downloadName;
     }
 
+    /**
+     * resolveImageFiletype
+     * @description Callers request every image as 'jpg', but Instagram also serves WEBP and PNG.
+     *              Returns the real image extension, taken from the downloaded blob's MIME type,
+     *              then from the URL (data: MIME type or path extension). Non-image file types
+     *              (mp4/m4a) and unknown formats are returned unchanged.
+     *
+     * @param  {String}  filetype - Requested file type.
+     * @param  {Object}  source
+     * @param  {String=}  source.mime - MIME type of the downloaded blob.
+     * @param  {String=}  source.url - Download URL.
+     * @return {String}
+     */
+    function resolveImageFiletype(filetype, { mime, url } = {}) {
+        if (filetype !== 'jpg') return filetype;
+
+        /**
+         * IMAGE_EXTENSIONS_BY_MIME / IMAGE_EXTENSIONS_BY_SUFFIX
+         * @description Image formats Instagram may serve, mapped from MIME type / URL extension
+         *              to the file extension used when saving.
+         */
+        const IMAGE_EXTENSIONS_BY_MIME = {
+            'image/jpeg': 'jpg',
+            'image/jpg': 'jpg',
+            'image/webp': 'webp',
+            'image/png': 'png',
+            'image/gif': 'gif',
+            'image/heic': 'heic',
+            'image/avif': 'avif'
+        };
+        const IMAGE_EXTENSIONS_BY_SUFFIX = {
+            'jpg': 'jpg',
+            'jpeg': 'jpg',
+            'webp': 'webp',
+            'png': 'png',
+            'gif': 'gif',
+            'heic': 'heic',
+            'avif': 'avif'
+        };
+
+        const fromMime = (type) => IMAGE_EXTENSIONS_BY_MIME[String(type || '').split(';')[0].trim().toLowerCase()];
+
+        const fromUrl = (link) => {
+            if (!link) return undefined;
+            const dataMime = String(link).match(/^data:([^;,]+)/i)?.[1];
+            if (dataMime) return fromMime(dataMime);
+
+            try {
+                const suffix = new URL(link, location.href).pathname.split('/').at(-1).split('.').at(-1).toLowerCase();
+                return IMAGE_EXTENSIONS_BY_SUFFIX[suffix];
+            }
+            catch {
+                return undefined;
+            }
+        };
+
+        return fromMime(mime) ?? fromUrl(url) ?? filetype;
+    }
+
+    /**
+     * resolveMediaId
+     * @description Resolve the numeric media ID of a resource for the %MEDIA_ID% rename parameter.
+     *              Uses the explicit media ID when given ("pk" or "pk_userId"). Otherwise it falls
+     *              back to converting the post/reel shortcode back to its ID.
+     *
+     * @param  {String|Number|null}  mediaId
+     * @param  {String|null}  shortcode
+     * @return {String}
+     */
+    function resolveMediaId(mediaId, shortcode) {
+        const fromId = (value) => String(value ?? '').trim().match(/^(\d+)(?:_\d+)?$/)?.[1] ?? null;
+
+        return fromId(mediaId)
+            ?? fromId(shortcode)
+            ?? ((typeof shortcode === 'string' && shortcode) ? shortcodeToId(shortcode) : null)
+            ?? '';
+    }
 
     /**
      * createSaveFileElement
@@ -9078,7 +9386,12 @@
             }
         }
 
-        const downloadName = getSaveFileName(downloadLink, metadata);
+        // Name the file after the real image format (WEBP/PNG/...), not the requested 'jpg'.
+        // `filetype` itself stays unchanged so the EXIF check below still applies to WEBP.
+        const downloadName = getSaveFileName(downloadLink, {
+            ...metadata,
+            filetype: resolveImageFiletype(filetype, { mime: object?.type, url: downloadLink })
+        });
 
         if (
             USER_SETTING.MODIFY_RESOURCE_EXIF &&
@@ -9356,10 +9669,29 @@
                             timestamp,
                             filetype: filetype || 'jpg',
                             shortcode,
-                            index
+                            index,
+                            mediaId
                         });
                     }
                     return;
+                }
+            }
+
+            if (filetype === 'mp4' && mediaId) {
+                const videoSource = state.GL_videoSources.get(String(mediaId));
+                if (videoSource) {
+                    const handled = await tryHandleDashFromMediaItem({
+                        mediaItem: videoSource,
+                        username,
+                        sourceType,
+                        timestamp,
+                        mediaId,
+                        isPreview,
+                        shortcode,
+                        index,
+                        thumbnailURL
+                    });
+                    if (handled) return;
                 }
             }
 
@@ -9374,6 +9706,7 @@
                         filetype,
                         shortcode,
                         index,
+                        mediaId,
                         thumbnailURL
                     });
                 }
@@ -9927,6 +10260,7 @@
             { value: '75', label: 'Alt+K' },
             { value: '67', label: 'Alt+C' },
             { value: '83', label: 'Alt+S' },
+            { value: '82', label: 'Alt+R' },
             { value: '192', label: 'Alt+~' },
             { value: '49', label: 'Alt+1' },
             { value: '50', label: 'Alt+2' },
@@ -9940,6 +10274,7 @@
             { name: 'HOTKEY_KEY_SETTINGS', key: 'HOTKEY_KEY_SETTINGS_KEY', stateKey: 'keySettingsHotkeyKeyCode', storageKey: 'G_HOTKEY_KEY_SETTINGS_KEYCODE', defaultKeyCode: 67 },
             { name: 'HOTKEY_DEBUG', key: 'HOTKEY_DEBUG_KEY', stateKey: 'debugHotkeyKeyCode', storageKey: 'G_HOTKEY_DEBUG_KEYCODE', defaultKeyCode: 90 },
             { name: 'HOTKEY_DOWNLOAD_STORY', key: 'HOTKEY_DOWNLOAD_STORY_KEY', stateKey: 'downloadStoryHotkeyKeyCode', storageKey: 'G_HOTKEY_DOWNLOAD_STORY_KEYCODE', defaultKeyCode: 83 },
+            { name: 'HOTKEY_RELOAD_SCRIPT', key: 'HOTKEY_RELOAD_SCRIPT_KEY', stateKey: 'reloadScriptHotkeyKeyCode', storageKey: 'G_HOTKEY_RELOAD_SCRIPT_KEYCODE', defaultKeyCode: 82 },
         ];
 
         function checkHotkeyConflict(keyCode, excludeStateKey) {
@@ -9957,11 +10292,11 @@
                 <label class="globalSettings hotkey-setting-item" data-hotkey="${name}" style="position: relative;display: flex; align-items: center; padding-right: 5px;">
                     <span>${_i18n(key)}</span>
                     <div class="hotkey-select-wrapper" style="display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex: 1;">
-                        <select class="hotkey-preset" data-storage="${storageKey}" data-state="${stateKey}" data-default="${defaultKeyCode}" style="padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px;">
+                        <select class="hotkey-preset" data-storage="${storageKey}" data-state="${stateKey}" data-default="${defaultKeyCode}">
                             ${hotkeyOptions.filter(o => o.value != defaultKeyCode.toString()).map(o => `<option value="${o.value}" ${o.value == currentKeyCode ? 'selected' : ''}>${o.label}</option>`).join('')}
                             <option value="${defaultKeyCode}" ${currentKeyCode == defaultKeyCode ? 'selected' : ''}>Alt+${String.fromCharCode(defaultKeyCode)}</option>
                         </select>
-                        <button class="hotkey-reset" title="${_i18n('HOTKEY_RESET')}" style="padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; color: #1f1f1f; background: #fff; cursor: pointer;">${_i18n('HOTKEY_RESET')}</button>
+                        <button class="hotkey-reset" title="${_i18n('HOTKEY_RESET')}">${_i18n('HOTKEY_RESET')}</button>
                     </div>
                     <div class="hotkey-conflict-warning" style="pointer-events: none; position: absolute; bottom: -10px; display: none; font-size: 11px; color: #e74c3c;">▲ ${_i18n('HOTKEY_CONFLICT_WARNING')}</div>
                 </label>
@@ -10162,7 +10497,8 @@
         'ORIGINAL_NAME',
         'ORIGINAL_NAME_FIRST',
         'INDEX',
-        'UID'
+        'UID',
+        'MEDIA_ID'
     ];
 
     /**
@@ -10272,7 +10608,8 @@
             'ORIGINAL_NAME': originalName,
             'ORIGINAL_NAME_FIRST': originalName.split('_').at(0),
             'INDEX': '0',
-            'UID': '25025320'
+            'UID': '25025320',
+            'MEDIA_ID': '3456789012345678901'
         };
     }
 
@@ -10698,13 +11035,10 @@
     }
 
     var detectMovingViewerTimer = null;
-    // Pathname the image viewer was opened on (null while it is closed); used by
-    // handleRouteChange() to close the viewer when the user navigates away.
-    var imageViewerPathname = null;
 
     function openImageViewer(imageUrl) {
         removeImageViewer();
-    	imageViewerPathname = location.pathname;
+        state.imageViewerPathname = location.pathname;
 
         $body.append(
             `<div id="imageViewer">
@@ -10903,7 +11237,7 @@
     function removeImageViewer() {
         clearInterval(detectMovingViewerTimer);
         detectMovingViewerTimer = null;
-        imageViewerPathname = null;
+        state.imageViewerPathname = null;
         $('#imageViewer').remove();
         $(document).off('mousemove.igHelper');
     }
@@ -11098,13 +11432,6 @@
         perfObs.observe({ entryTypes: ['resource'] });
     }
 
-    /**
-     * translationCache
-     * @description Result of translateText(). Rebuilding it sorts and joins every
-     *              translation, and _i18n() is called several times per post, so it
-     *              is built once and reset (set to null) whenever state.locale changes.
-     */
-    let translationCache = null;
 
     /**
      * translateText
@@ -11113,8 +11440,8 @@
      * @return {void}
      */
     function translateText() {
-        if (translationCache) {
-            return translationCache;
+        if (state.translationCache) {
+            return state.translationCache;
         }
 
         var eLocale = {
@@ -11173,8 +11500,9 @@
                 "MODIFY_VIDEO_VOLUME": "Modify Video Volume (Right-Click to Set)",
                 "MODIFY_RESOURCE_EXIF": "Modify Resource EXIF Properties",
                 "SCROLL_BUTTON": "Enable Scroll Buttons for Reels Page",
-                "PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS": "Prefer DASH Manifest for Higher-Quality Story/Highlight Video",
-                "NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL": "Open the Highest-Quality Story/Highlight Video in New Tab (Without Audio)",
+                "PREFER_DASH_MANIFEST": "Prefer DASH Manifest for Higher-Quality Video",
+                "NEW_TAB_OPEN_HIGHEST_VIDEO": "Open the Highest-Quality Video in New Tab (May Have No Audio)",
+                "DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY": "Apply DASH Manifest Only to Story/Highlight Videos",
                 "SKIP_VIEW_STORY_CONFIRM": "Skip the Confirmation Page for Viewing a Story/Highlight",
                 "SKIP_SHARED_WITH_YOU_DIALOG": "Skip \"shared this with you\" dialog on shared profile links",
                 "CAPTURE_IMAGE_VIA_MEDIA_CACHE": "Capture Image Resource Using Media Cache",
@@ -11195,6 +11523,7 @@
                     "%ORIGINAL_NAME_FIRST% - Original name of downloaded file (first part of name)",
                     "%INDEX% - Resource index",
                     "%UID% - User account unique ID",
+                    "%MEDIA_ID% - Resource media ID",
                     "",
                     "If set to false, the file name will remain unchanged.",
                     "Example: instagram_321565527_679025940443063_4318007696887450953_n.jpg"
@@ -11210,8 +11539,9 @@
                 "DIRECT_DOWNLOAD_ALL_INTRO": "When you click the download button, all resources in the post will be forcibly fetched and downloaded.",
                 "MODIFY_VIDEO_VOLUME_INTRO": "Modify the video playback volume in Reels and posts (right-click to open the volume setting slider).",
                 "SCROLL_BUTTON_INTRO": "Enable scroll buttons for the lower right corner of the Reels page.",
-                "PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS_INTRO": "Prefer the DASH manifest when Instagram returns one for a Story or Highlight video. The highest-quality video and audio tracks are downloaded separately and muxed into one MP4. If no manifest is available, the regular video file is downloaded instead.",
-                "NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL_INTRO": "When opening a Story or Highlight video in a new tab, open the highest-quality video-only track from the DASH manifest instead of the regular video file. The opened video has no audio.\n\nThis feature only works when [Prefer DASH Manifest for Higher-Quality Story/Highlight Video] is set to TRUE.",
+                "PREFER_DASH_MANIFEST_INTRO": "When Instagram returns a DASH manifest for a video (posts, Reels, Stories and Highlights), its resolution is compared with the regular video file and the higher one is downloaded; if both have the same resolution, the DASH manifest is used. The DASH video and audio tracks are downloaded separately and muxed into one MP4. If no manifest is available, the regular video file is downloaded instead.",
+                "NEW_TAB_OPEN_HIGHEST_VIDEO_INTRO": "When opening a video in a new tab (posts, Reels, Stories and Highlights), the highest-quality video-only track from the DASH manifest is compared with the regular video file and the one with the higher resolution is opened; if both are the same, the DASH track is used. A DASH video track has no audio.\n\nThis feature only works when [Prefer DASH Manifest for Higher-Quality Video] is set to TRUE.",
+                "DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY_INTRO": "Only Story and Highlight videos follow the DASH manifest rules above (including opening in a new tab); posts and Reels always use the regular video file.\n\nThis feature only works when [Prefer DASH Manifest for Higher-Quality Video] is set to TRUE.",
                 "CHECK_FOR_UPDATE_INTRO": "Check for updates when the script is triggered (check every 300 seconds).\nUpdate notifications will be sent as desktop notifications through the browser.",
                 "SKIP_VIEW_STORY_CONFIRM_INTRO": "Automatically skip when confirmation page is shown in story or highlight.",
                 "SKIP_SHARED_WITH_YOU_DIALOG_INTRO": "Automatically click \"Not now\" on the \"X shared this with you\" dialog when opening any ?igsh= links.",
@@ -11222,6 +11552,7 @@
                 "HOTKEY_SETTINGS_KEY": "Preference Settings",
                 "HOTKEY_KEY_SETTINGS_KEY": "Hotkey Settings",
                 "HOTKEY_DOWNLOAD_STORY_KEY": "Download Story",
+                "HOTKEY_RELOAD_SCRIPT_KEY": "Reload Script",
                 "HOTKEY_CONFLICT_WARNING": "This hotkey may conflict with other settings.",
                 "HOTKEY_RESET": "Reset",
                 "RENAME_FORMAT_TITLE": "File Rename Format",
@@ -11265,7 +11596,7 @@
             });
         }
 
-        translationCache = result;
+        state.translationCache = result;
         return result;
     }
 
@@ -11441,7 +11772,7 @@
                 e.preventDefault();
             }
 
-            // Hot key [Alt+W] to open/close the key settings dialog - use custom keycode if enabled, fallback to default Alt+C(67)
+            // Hot key [Alt+C] to open/close the hotkey settings dialog - use custom keycode if enabled, fallback to default Alt+C(67)
             let keySettingsHotkeyKeyCode = state.keySettingsHotkeyKeyCode || 67;
             if (e.altKey && e.which == keySettingsHotkeyKeyCode) {
                 const $popup = $('.IG_POPUP_DIG');
@@ -11460,8 +11791,9 @@
                 e.preventDefault();
             }
 
-            // Hot key [Alt+R] to reload script (fixed, not customizable)
-            if (e.which == '82' && e.altKey) {
+            // Hot key [Alt+R] to reload script - use custom keycode if enabled, fallback to default Alt+R(82)
+            let reloadScriptKeyCode = state.reloadScriptHotkeyKeyCode || 82;
+            if (e.altKey && e.which == reloadScriptKeyCode) {
                 reloadScript();
                 e.preventDefault();
             }
@@ -11560,7 +11892,7 @@
             triggerLinkElement($(this), false);
         });
 
-        $body.on('click', '.IG_POPUP_DIG_BODY .newTab', function () {
+        $body.on('click', '.IG_POPUP_DIG_BODY .newTab', async function () {
             const $this = $(this);
             const $linkA = $this.parent().children('a');
             const mediaId = $linkA.attr('media-id');
@@ -11573,6 +11905,10 @@
                     openNewTab(cached);
                     return;
                 }
+            }
+
+            if (isVideo && await tryOpenRegisteredVideoInNewTab(mediaId, $linkA.data('name'))) {
+                return;
             }
 
             openNewTab(replaceSameOriginHost($linkA.data('href')));
@@ -11593,9 +11929,9 @@
             }
 
             let postPath = $linkA.data('path') ?? $('#article-id').text();
+            const mediaId = $linkA.first().attr('media-id') || null;
 
             if (USER_SETTING.CAPTURE_IMAGE_VIA_MEDIA_CACHE) {
-                const mediaId = $linkA.first().attr('media-id');
                 const cached = (mediaId ? getImageFromCache(mediaId) : null) || (postPath ? getImageFromCache(shortcodeToId(postPath)) : null);
 
                 if (cached) {
@@ -11605,7 +11941,8 @@
                         sourceType: 'thumbnail',
                         timestamp,
                         filetype: 'jpg',
-                        shortcode: postPath
+                        shortcode: postPath,
+                        mediaId
                     });
                 }
             }
@@ -11617,7 +11954,8 @@
                     sourceType: 'thumbnail',
                     timestamp,
                     filetype: 'jpg',
-                    shortcode: postPath
+                    shortcode: postPath,
+                    mediaId
                 });
         }
 
@@ -11776,7 +12114,7 @@
             else {
                 getTranslationText(state.lang).then((res) => {
                     state.locale[state.lang] = res;
-                    translationCache = null;
+                    state.translationCache = null;
                     repaintingTranslations();
                     registerMenuCommand();
                 }).catch((err) => {

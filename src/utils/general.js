@@ -1,8 +1,8 @@
-import { USER_SETTING, state, userIdCache, $body, SVG, LEGACY_SETTING_MIGRATIONS } from "../settings";
+import { USER_SETTING, state, userIdCache, $body, SVG, LEGACY_SETTING_MIGRATIONS, VIDEO_SOURCE_MAX_CACHE_ITEMS } from "../settings";
 import { _i18n } from "./i18n";
 import { getUserId } from "./api";
 import { getImageFromCache, mediaIdFromURL } from "./image_cache";
-import { idToShortcode, registerPostClickHandlers } from "../functions/post";
+import { idToShortcode, shortcodeToId, registerPostClickHandlers } from "../functions/post";
 import { cleanupPostObservers, stopAllObservers, scheduleRouteCheck } from "../timer";
 import { getBestCandidateUrl } from "../functions/highlight";
 import { removeImageViewer } from "./image_viewer";
@@ -1350,6 +1350,7 @@ export function setDownloadProgress(now, total) {
  * @param  {String}  metadata.shortcode
  * @param  {Integer|null}  metadata.index
  * @param  {String|null}  metadata.uid
+ * @param  {String|null}  metadata.mediaId
  * @return {Promise}
  */
 export function saveFiles(downloadLink, metadata) {
@@ -1357,12 +1358,19 @@ export function saveFiles(downloadLink, metadata) {
         setTimeout(() => {
             updateLoadingBar(true);
 
+            // Only posts can fall back to a numeric Media ID here (postPath || code || mediaId);
+            // turn it back into the real post shortcode. Stories/highlights have no shortcode
+            // and pass their ID as metadata.mediaId instead.
             if (metadata?.shortcode?.match(/^\d+$/) != null) {
                 metadata.shortcode = idToShortcode(metadata.shortcode);
             }
 
-            const downloadName = getSaveFileName(downloadLink, metadata);
             const { filetype, shortcode, sourceType } = metadata;
+            // GM_download gives no blob before saving, so the image format comes from the URL.
+            const downloadName = getSaveFileName(downloadLink, {
+                ...metadata,
+                filetype: resolveImageFiletype(filetype, { url: downloadLink })
+            });
 
             // JPEG photos that need their EXIF rewritten must go through fetch()
             const needsExifRewrite =
@@ -1424,7 +1432,7 @@ async function fetchArrayBuffer(url) {
 
 /**
  * parseDashManifest
- * @description Parse Instagram Stories GraphQL video_dash_manifest (MPD XML).
+ * @description Parse an Instagram video_dash_manifest (MPD XML).
  *              Returns best video/audio representation URLs.
  *
  * @param  {string} mpdXml
@@ -1556,24 +1564,30 @@ async function muxDashVideoAudioToMp4(videoBuf, audioBuf) {
     throw new Error('Unexpected output buffer type');
 }
 
-async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, timestamp, shortcode, thumbnailURL) {
+/**
+ * downloadDashStreams
+ * @description Download a DASH video track and, when there is one, its audio track,
+ *              muxed into one MP4. Without an audio track the video track is saved
+ *              as is; if muxing fails both tracks are saved separately.
+ *
+ * @param  {string}  videoUrl
+ * @param  {string=} audioUrl
+ * @param  {Object}  metadata - Same metadata as saveFiles(); filetype is set here.
+ * @return {Promise<boolean>}
+ */
+async function downloadDashStreams(videoUrl, audioUrl, metadata) {
+    const videoMetadata = { ...metadata, filetype: 'mp4' };
+
     logger('[DASH]', 'downloadDashStreams()', {
         videoUrl: videoUrl,
         audioUrl: audioUrl || null,
-        sourceType,
-        shortcode
+        sourceType: metadata.sourceType,
+        mediaId: metadata.mediaId
     });
 
     if (!audioUrl) {
         logger('[DASH]', 'Downloaded DASH video only (no audio rep / has_audio=false).');
-        await saveFiles(videoUrl, {
-            username,
-            sourceType,
-            timestamp,
-            filetype: 'mp4',
-            shortcode,
-            thumbnailURL
-        });
+        await saveFiles(videoUrl, videoMetadata);
         return true;
     }
 
@@ -1588,121 +1602,247 @@ async function downloadDashStreams(videoUrl, audioUrl, username, sourceType, tim
         const mergedBuf = await muxDashVideoAudioToMp4(vBuf, aBuf);
         const mergedBlob = new Blob([mergedBuf], { type: 'video/mp4' });
 
-        await createSaveFileElement(videoUrl, mergedBlob, { username, sourceType, timestamp, filetype: 'mp4', shortcode, thumbnailURL });
+        await createSaveFileElement(videoUrl, mergedBlob, videoMetadata);
         logger('[DASH]', 'Merged MP4 download triggered.');
         return true;
     } catch (e) {
         logger('[DASH]', 'Mux failed -> fallback to separate downloads', e?.message || e);
-        await saveFiles(videoUrl, {
-            username,
-            sourceType,
-            timestamp,
-            filetype: 'mp4',
-            shortcode,
-            thumbnailURL
-        });
+        await saveFiles(videoUrl, videoMetadata);
         // Same base name as the video (extension aside) is intentional here,
         // consistent with how these two fallback downloads already shared a
         // base name under AUTO_RENAME before this setting existed.
-        await saveFiles(audioUrl, {
-            username,
-            sourceType,
-            timestamp,
-            filetype: 'm4a',
-            shortcode,
-            thumbnailURL
-        });
+        await saveFiles(audioUrl, { ...metadata, filetype: 'm4a' });
         return true;
     }
 }
 
 /**
- * tryHandleDashFromMediaItem
- * @description Centralized DASH handling for Instagram Stories GraphQL items.
- *              Uses video_dash_manifest when present.
- *              Picks best video by resolution (height/width), then bandwidth.
- *              Audio is optional.
+ * getVideoPixelCount
+ * @description Resolution of a video as its pixel count (width x height), so that
+ *              portrait and landscape videos compare the same way.
  *
- * @param   {Object}                    args
- * @param   {Object}                    args.mediaItem   - Instagram Stories GraphQL item.
- * @param   {string}                    args.username
- * @param   {string}                    args.sourceType
- * @param   {number}                    args.timestamp
- * @param   {string}                    args.shortcode
- * @param   {boolean}                   args.isPreview   - true = new tab; false = download.
- * @param   {number=}                   args.index
- * @return  {Promise<boolean>} true if DASH path handled it, false to let caller fallback.
+ * @param  {{ width?: number|string, height?: number|string }} video
+ * @return {number} 0 when the size is unknown.
+ */
+function getVideoPixelCount(video) {
+    const width = parseInt(video?.width, 10) || 0;
+    const height = parseInt(video?.height, 10) || 0;
+    return width * height;
+}
+
+/**
+ * selectBestVideoSource
+ * @description Pick the highest-resolution video source of a media item, out of its
+ *              progressive files (video_versions) and its DASH manifest
+ *              (video_dash_manifest). When both have the same resolution, the DASH
+ *              manifest wins. A source whose size is unknown counts as resolution 0.
+ *
+ * @param  {Array<{url: string, width?: number, height?: number}>=} videoVersions - video_versions
+ * @param  {string=} videoDashManifest - video_dash_manifest (MPD XML)
+ * @return {?{
+ *     source: 'dash'|'progressive',
+ *     videoUrl: string,
+ *     audioUrl: ?string,
+ *     width: number,
+ *     height: number
+ * }} null when neither source has a usable URL. audioUrl is only set for 'dash'
+ *    (and only when the manifest has an audio track): a progressive file already
+ *    carries its audio.
+ */
+export function selectBestVideoSource(videoVersions, videoDashManifest) {
+    // Highest resolution among video_versions; on a tie keep the earlier entry,
+    // since Instagram lists its preferred file first.
+    let progressive = null;
+    for (const version of (Array.isArray(videoVersions) ? videoVersions : [])) {
+        if (!version?.url) continue;
+        if (!progressive || getVideoPixelCount(version) > getVideoPixelCount(progressive)) {
+            progressive = version;
+        }
+    }
+
+    const dash = videoDashManifest ? parseDashManifest(videoDashManifest) : null;
+    const dashVideo = dash?.video?.url ? dash.video : null;
+
+    const progressivePixels = getVideoPixelCount(progressive);
+    const dashPixels = getVideoPixelCount(dashVideo);
+
+    logger('[DASH]', 'selectBestVideoSource()', {
+        progressive: progressive ? { width: progressive.width, height: progressive.height } : null,
+        dash: dashVideo ? { width: dashVideo.width, height: dashVideo.height, bandwidth: dashVideo.bandwidth, codecs: dashVideo.codecs } : null,
+        dashAudio: dash?.audio ? { bandwidth: dash.audio.bandwidth, codecs: dash.audio.codecs } : null
+    });
+
+    if (dashVideo && (!progressive || dashPixels >= progressivePixels)) {
+        return {
+            source: 'dash',
+            videoUrl: dashVideo.url,
+            audioUrl: dash.audio?.url || null,
+            width: dashVideo.width,
+            height: dashVideo.height
+        };
+    }
+
+    if (progressive) {
+        return {
+            source: 'progressive',
+            videoUrl: progressive.url,
+            audioUrl: null,
+            width: parseInt(progressive.width, 10) || 0,
+            height: parseInt(progressive.height, 10) || 0
+        };
+    }
+
+    return null;
+}
+
+/**
+ * registerVideoSource
+ * @description Remember the video sources of a popup list item, keyed by the
+ *              media-id of its <a> element, so that triggerLinkElement() and
+ *              tryOpenRegisteredVideoInNewTab() can still prefer the DASH manifest
+ *              when the item is downloaded or opened later.
+ *              Only items that have a DASH manifest are kept.
+ *
+ * @param  {string|number} mediaId
+ * @param  {Object}        mediaItem - Instagram media item.
+ * @return {void}
+ */
+export function registerVideoSource(mediaId, mediaItem) {
+    if (mediaId == null || !mediaItem?.video_dash_manifest) return;
+
+    const key = String(mediaId);
+    const sources = state.GL_videoSources;
+
+    // Re-insert so that the entry counts as the newest one.
+    sources.delete(key);
+    sources.set(key, {
+        video_versions: mediaItem.video_versions,
+        video_dash_manifest: mediaItem.video_dash_manifest
+    });
+
+    while (sources.size > VIDEO_SOURCE_MAX_CACHE_ITEMS) {
+        sources.delete(sources.keys().next().value);
+    }
+}
+
+/**
+ * tryOpenRegisteredVideoInNewTab
+ * @description Open a popup list video (see registerVideoSource()) in a new tab
+ *              through tryHandleDashFromMediaItem().
+ *
+ * @param  {string|number} mediaId    - media-id of the popup list <a> element.
+ * @param  {string}        sourceType - data-name of that element (e.g. stories, highlights, video).
+ * @return {Promise<boolean>} true if it was opened, false to let the caller open
+ *                            its regular video URL.
+ */
+export async function tryOpenRegisteredVideoInNewTab(mediaId, sourceType) {
+    const videoSource = mediaId != null ? state.GL_videoSources.get(String(mediaId)) : null;
+    if (!videoSource) return false;
+
+    return tryHandleDashFromMediaItem({
+        mediaItem: videoSource,
+        sourceType,
+        mediaId: String(mediaId),
+        isPreview: true
+    });
+}
+
+/**
+ * isDashManifestAllowedFor
+ * @description Whether the DASH manifest rule applies to this kind of media:
+ *              with DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY on, only Stories and
+ *              Highlights use it; otherwise every video does.
+ *
+ * @param  {string} sourceType - stories, highlights, reels, video, ...
+ * @return {boolean}
+ */
+function isDashManifestAllowedFor(sourceType) {
+    if (!USER_SETTING.DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY) return true;
+    return sourceType === 'stories' || sourceType === 'highlights';
+}
+
+/**
+ * tryHandleDashFromMediaItem
+ * @description Download (or open) a video through selectBestVideoSource() when
+ *              PREFER_DASH_MANIFEST is on and the item has a video_dash_manifest.
+ *              Works for every kind of media item (posts, Reels, Stories, Highlights).
+ *              The source with the higher resolution is used; on a tie, the DASH
+ *              manifest. Opening in a new tab only goes through here when
+ *              NEW_TAB_OPEN_HIGHEST_VIDEO is on as well. With
+ *              DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY on, both only apply to
+ *              Stories and Highlights.
+ *
+ * @param   {Object}   args
+ * @param   {Object}   args.mediaItem    - Instagram media item (needs video_dash_manifest).
+ * @param   {string}   args.username
+ * @param   {string}   args.sourceType   - Also decides DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY.
+ * @param   {number}   args.timestamp
+ * @param   {string}   args.mediaId
+ * @param   {boolean}  args.isPreview    - true = new tab; false = download.
+ * @param   {string=}  args.shortcode    - Post/Reel shortcode, for the file name.
+ * @param   {number=}  args.index
+ * @param   {string=}  args.thumbnailURL - Defaults to the item's best image candidate.
+ * @return  {Promise<boolean>} true if it was handled here, false to let the caller fall back.
  */
 export async function tryHandleDashFromMediaItem({
     mediaItem,
     username,
     sourceType,
     timestamp,
-    shortcode,
+    mediaId,
     isPreview,
-    index
+    shortcode,
+    index,
+    thumbnailURL
 }) {
     try {
-        const dashEnabled =
-            USER_SETTING.PREFER_DASH_MANIFEST_FOR_STORIES_AND_HIGHLIGHTS ||
-            USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL;
-        if (!dashEnabled) return false;
+        if (!USER_SETTING.PREFER_DASH_MANIFEST) return false;
+        if (isPreview && !USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO) return false;
+        if (!isDashManifestAllowedFor(sourceType)) return false;
 
         if (!mediaItem?.video_dash_manifest) {
-            logger('[DASH]', 'No video_dash_manifest available; falling back to progressive video_versions[0]', { apiKind: 'reels_media' });
-            return false;
-        }
-        if (!mediaItem?.video_versions) return false;
-
-        const best = parseDashManifest(mediaItem.video_dash_manifest);
-        const vUrl = best?.video?.url || '';
-        const aUrl = best?.audio?.url || '';
-
-        if (!vUrl) {
+            logger('[DASH]', 'No video_dash_manifest available; falling back to the regular video file', { sourceType, mediaId });
             return false;
         }
 
-        const thumbnailURL = getBestCandidateUrl(mediaItem);
+        const best = selectBestVideoSource(mediaItem.video_versions, mediaItem.video_dash_manifest);
+        if (!best) return false;
 
-        logger('[DASH]', 'best reps selected', {
-            apiKind: 'reels_media',
-            video: best.video ? { height: best.video.height, width: best.video.width, bandwidth: best.video.bandwidth, codecs: best.video.codecs } : null,
-            audio: best.audio ? { bandwidth: best.audio.bandwidth, codecs: best.audio.codecs } : '(none)'
+        logger('[DASH]', 'best source selected', {
+            sourceType,
+            mediaId,
+            source: best.source,
+            width: best.width,
+            height: best.height,
+            hasAudioTrack: !!best.audioUrl
         });
 
         if (isPreview) {
-            // When "open highest-quality video in new tab (no
-            // audio)" option is on, open the highest-bitrate video-only track;
-            // otherwise fall back to the standard preview URL (video_versions[0]).
-            const openHighestVideoOnly = USER_SETTING.NEW_TAB_OPEN_HIGHEST_VIDEO_VIA_GRAPHQL;
-
-            if (openHighestVideoOnly) {
-                logger('[DASH]', 'preview -> open highest-quality VIDEO-ONLY track (no audio)');
-                openNewTab(vUrl);
-            } else {
-                const fallbackUrl = mediaItem.video_versions?.[0]?.url || vUrl;
-                logger('[DASH]', 'preview -> open progressive video_versions[0] (default)');
-                openNewTab(fallbackUrl);
-            }
+            // A DASH video track has no audio; a progressive file does.
+            logger('[DASH]', `preview -> open ${best.source} video`);
+            openNewTab(best.videoUrl);
             return true;
         }
 
-        if (!aUrl) {
-            logger('[DASH]', 'download mode -> VIDEO-ONLY DASH (no audio rep)');
-            await saveFiles(vUrl, {
-                username,
-                sourceType,
-                timestamp,
-                filetype: 'mp4',
-                shortcode,
-                index,
-                thumbnailURL
-            });
+        const metadata = {
+            username,
+            sourceType,
+            timestamp,
+            filetype: 'mp4',
+            shortcode,
+            mediaId,
+            index,
+            thumbnailURL: thumbnailURL || getBestCandidateUrl(mediaItem)
+        };
+
+        if (best.source === 'progressive') {
+            logger('[DASH]', 'download mode -> progressive video (higher resolution than DASH)');
+            await saveFiles(best.videoUrl, metadata);
             return true;
         }
 
-        logger('[DASH]', 'download mode -> DASH video+audio');
-        await downloadDashStreams(vUrl, aUrl, username, sourceType, timestamp, shortcode, thumbnailURL);
+        logger('[DASH]', 'download mode -> DASH');
+        await downloadDashStreams(best.videoUrl, best.audioUrl, metadata);
         return true;
     } catch (e) {
         logger('[DASH]', 'tryHandleDashFromMediaItem failed -> fallback', e?.message || e);
@@ -1769,7 +1909,7 @@ export function triggerDownload(blob, filename) {
  * @return {String}  The generated filename
  */
 export function getSaveFileName(downloadLink, metadata) {
-    let { username, sourceType, timestamp, filetype, shortcode, index, uid, thumbnailURL } = metadata;
+    let { username, sourceType, timestamp, filetype, shortcode, index, uid, mediaId, thumbnailURL } = metadata;
 
     /*
      * MATCH_VIDEO_FILENAME_TO_THUMBNAIL: for video files (and the .m4a
@@ -1817,6 +1957,7 @@ export function getSaveFileName(downloadLink, metadata) {
         '%ORIGINAL_NAME_FIRST%': original_name.split('_').at(0),
         '%INDEX%': index.toString(),
         '%UID%': uid || '',
+        '%MEDIA_ID%': resolveMediaId(mediaId, shortcode),
     };
 
     // eslint-disable-next-line no-useless-escape
@@ -1834,6 +1975,83 @@ export function getSaveFileName(downloadLink, metadata) {
     return downloadName;
 }
 
+/**
+ * resolveImageFiletype
+ * @description Callers request every image as 'jpg', but Instagram also serves WEBP and PNG.
+ *              Returns the real image extension, taken from the downloaded blob's MIME type,
+ *              then from the URL (data: MIME type or path extension). Non-image file types
+ *              (mp4/m4a) and unknown formats are returned unchanged.
+ *
+ * @param  {String}  filetype - Requested file type.
+ * @param  {Object}  source
+ * @param  {String=}  source.mime - MIME type of the downloaded blob.
+ * @param  {String=}  source.url - Download URL.
+ * @return {String}
+ */
+function resolveImageFiletype(filetype, { mime, url } = {}) {
+    if (filetype !== 'jpg') return filetype;
+
+    /**
+     * IMAGE_EXTENSIONS_BY_MIME / IMAGE_EXTENSIONS_BY_SUFFIX
+     * @description Image formats Instagram may serve, mapped from MIME type / URL extension
+     *              to the file extension used when saving.
+     */
+    const IMAGE_EXTENSIONS_BY_MIME = {
+        'image/jpeg': 'jpg',
+        'image/jpg': 'jpg',
+        'image/webp': 'webp',
+        'image/png': 'png',
+        'image/gif': 'gif',
+        'image/heic': 'heic',
+        'image/avif': 'avif'
+    };
+    const IMAGE_EXTENSIONS_BY_SUFFIX = {
+        'jpg': 'jpg',
+        'jpeg': 'jpg',
+        'webp': 'webp',
+        'png': 'png',
+        'gif': 'gif',
+        'heic': 'heic',
+        'avif': 'avif'
+    };
+
+    const fromMime = (type) => IMAGE_EXTENSIONS_BY_MIME[String(type || '').split(';')[0].trim().toLowerCase()];
+
+    const fromUrl = (link) => {
+        if (!link) return undefined;
+        const dataMime = String(link).match(/^data:([^;,]+)/i)?.[1];
+        if (dataMime) return fromMime(dataMime);
+
+        try {
+            const suffix = new URL(link, location.href).pathname.split('/').at(-1).split('.').at(-1).toLowerCase();
+            return IMAGE_EXTENSIONS_BY_SUFFIX[suffix];
+        }
+        catch {
+            return undefined;
+        }
+    };
+
+    return fromMime(mime) ?? fromUrl(url) ?? filetype;
+}
+
+/**
+ * resolveMediaId
+ * @description Resolve the numeric media ID of a resource for the %MEDIA_ID% rename parameter.
+ *              Uses the explicit media ID when given ("pk" or "pk_userId"). Otherwise it falls
+ *              back to converting the post/reel shortcode back to its ID.
+ *
+ * @param  {String|Number|null}  mediaId
+ * @param  {String|null}  shortcode
+ * @return {String}
+ */
+function resolveMediaId(mediaId, shortcode) {
+    const fromId = (value) => String(value ?? '').trim().match(/^(\d+)(?:_\d+)?$/)?.[1] ?? null;
+
+    return fromId(mediaId)
+        ?? fromId(shortcode)
+        ?? ((typeof shortcode === 'string' && shortcode) ? shortcodeToId(shortcode) : null)
+        ?? '';
+}
 
 /**
  * createSaveFileElement
@@ -1869,7 +2087,12 @@ export async function createSaveFileElement(downloadLink, object, metadata) {
         }
     }
 
-    const downloadName = getSaveFileName(downloadLink, metadata);
+    // Name the file after the real image format (WEBP/PNG/...), not the requested 'jpg'.
+    // `filetype` itself stays unchanged so the EXIF check below still applies to WEBP.
+    const downloadName = getSaveFileName(downloadLink, {
+        ...metadata,
+        filetype: resolveImageFiletype(filetype, { mime: object?.type, url: downloadLink })
+    });
 
     if (
         USER_SETTING.MODIFY_RESOURCE_EXIF &&
@@ -2147,10 +2370,29 @@ export async function triggerLinkElement($element, isPreview = false) {
                         timestamp,
                         filetype: filetype || 'jpg',
                         shortcode,
-                        index
+                        index,
+                        mediaId
                     });
                 }
                 return;
+            }
+        }
+
+        if (filetype === 'mp4' && mediaId) {
+            const videoSource = state.GL_videoSources.get(String(mediaId));
+            if (videoSource) {
+                const handled = await tryHandleDashFromMediaItem({
+                    mediaItem: videoSource,
+                    username,
+                    sourceType,
+                    timestamp,
+                    mediaId,
+                    isPreview,
+                    shortcode,
+                    index,
+                    thumbnailURL
+                });
+                if (handled) return;
             }
         }
 
@@ -2165,6 +2407,7 @@ export async function triggerLinkElement($element, isPreview = false) {
                     filetype,
                     shortcode,
                     index,
+                    mediaId,
                     thumbnailURL
                 });
             }

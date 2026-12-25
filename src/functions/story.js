@@ -2,7 +2,7 @@ import { USER_SETTING, SVG, state } from "../settings";
 import {
     updateLoadingBar, setDownloadProgress,
     saveFiles, getStoryProgress, openNewTab, logger,
-    tryHandleDashFromMediaItem,
+    tryHandleDashFromMediaItem, registerVideoSource,
     updatePopupSelectionSummary,
     setStoryProgressIndexText,
     setStoryProgressIndexByUsername,
@@ -16,6 +16,7 @@ import { _i18n } from "../utils/i18n";
 import { getImageFromCache } from "../utils/image_cache";
 import { IG_createDM } from "../utils/dialog";
 import { setStoryTaggedProfilesButton } from "./storyTaggedProfiles";
+import { getBestCandidateUrl } from "./highlight";
 /*! ESLINT IMPORT END !*/
 
 /**
@@ -49,10 +50,11 @@ export async function createStoryListDOM(obj, type) {
             item.image_versions2.candidates.sort((a, b) => (b.height || 0) - (a.height || 0));
 
             if (item.is_video || item.video_versions != null) {
-                $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="mp4" data-username="${username}" data-path="${item.id}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.video_versions[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="VID">${_i18n("VID")}</span> ${idx} -</a>`);
+                registerVideoSource(item.id, item);
+                $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="mp4" data-username="${username}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.video_versions[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="VID">${_i18n("VID")}</span> ${idx} -</a>`);
             }
             else {
-                $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="jpg" data-username="${username}" data-path="${item.id}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.image_versions2.candidates[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="IMG">${_i18n("IMG")}</span> ${idx} -</a>`);
+                $selector.append(`<a media-id="${item.id}" datetime="${timestamp}" data-blob="true" data-needed="direct" data-name="${type}" data-type="jpg" data-username="${username}" data-globalIndex="${idx + 1}" href="javascript:;" data-href="${item.image_versions2.candidates[0].url}"><img width="100" src="${item.image_versions2.candidates[0].url}" /><br/>- <span data-ih-locale-title="IMG">${_i18n("IMG")}</span> ${idx} -</a>`);
             }
         });
 
@@ -120,16 +122,33 @@ export async function onStoryAll() {
                     item.image_versions2.candidates.sort((a, b) => (b.height || 0) - (a.height || 0));
 
                     if (item.is_video || item.video_versions != null) {
-                        saveFiles(item.video_versions[0].url, {
-                            username,
-                            sourceType: "stories",
-                            timestamp,
-                            filetype: 'mp4',
-                            shortcode: item.id,
-                            thumbnailURL: item.image_versions2?.candidates?.[0]?.url
-                        }).then(() => {
+                        // `timestamp` is shared by every item: keep this item's value.
+                        const itemTimestamp = timestamp;
+                        const thumbnailURL = item.image_versions2?.candidates?.[0]?.url;
+
+                        (async () => {
+                            const handled = await tryHandleDashFromMediaItem({
+                                mediaItem: item,
+                                username,
+                                sourceType: "stories",
+                                timestamp: itemTimestamp,
+                                mediaId: item.id,
+                                isPreview: false,
+                                thumbnailURL
+                            });
+
+                            if (!handled) {
+                                await saveFiles(item.video_versions[0].url, {
+                                    username,
+                                    sourceType: "stories",
+                                    timestamp: itemTimestamp,
+                                    filetype: 'mp4',
+                                    mediaId: item.id,
+                                    thumbnailURL
+                                });
+                            }
                             setDownloadProgress(++complete, totalItems);
-                        });
+                        })();
                     }
                     else {
                         saveFiles(item.image_versions2.candidates[0].url, {
@@ -137,7 +156,7 @@ export async function onStoryAll() {
                             sourceType: "stories",
                             timestamp,
                             filetype: 'jpg',
-                            shortcode: item.id
+                            mediaId: item.id
                         }).then(() => {
                             setDownloadProgress(++complete, totalItems);
                         });
@@ -297,7 +316,7 @@ export async function onStory(isDownload, isForce, isPreview) {
                                 sourceType: "stories",
                                 timestamp,
                                 filetype: 'jpg',
-                                shortcode: candidateId
+                                mediaId: candidateId
                             });
                         }
 
@@ -492,7 +511,7 @@ export async function onStory(isDownload, isForce, isPreview) {
                         username,
                         sourceType: "stories",
                         timestamp,
-                        shortcode: mediaId,
+                        mediaId: mediaId,
                         isPreview,
                     });
 
@@ -509,13 +528,13 @@ export async function onStory(isDownload, isForce, isPreview) {
                             sourceType: "stories",
                             timestamp,
                             filetype: 'mp4',
-                            shortcode: mediaId,
+                            mediaId: mediaId,
                             thumbnailURL: getBestCandidateUrl(mediaItem)
                         });
                     }
                 }
                 else {
-					const bestStoryImgUrl = getBestCandidateUrl(mediaItem);
+                    const bestStoryImgUrl = getBestCandidateUrl(mediaItem);
                     if (isPreview) {
                         openNewTab(bestStoryImgUrl);
                     }
@@ -525,7 +544,7 @@ export async function onStory(isDownload, isForce, isPreview) {
                             sourceType: "stories",
                             timestamp,
                             filetype: 'jpg',
-                            shortcode: mediaId
+                            mediaId: mediaId
                         });
                     }
                 }
@@ -734,7 +753,7 @@ export async function onStoryThumbnail(isDownload, isForce) {
                         sourceType: "thumbnail",
                         timestamp,
                         filetype: type,
-                        shortcode: candidateId
+                        mediaId: candidateId
                     });
 
                     updateLoadingBar(false);
@@ -895,7 +914,7 @@ export async function onStoryThumbnail(isDownload, isForce) {
             sourceType: "thumbnail",
             timestamp,
             filetype: type,
-            shortcode: mediaId
+            mediaId: mediaId
         });
 
         updateLoadingBar(false);
