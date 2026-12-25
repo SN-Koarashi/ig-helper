@@ -16,6 +16,7 @@ export const USER_SETTING = {
     'HTML5_VIDEO_CONTROL': false,
     'MODIFY_RESOURCE_EXIF': false,
     'MODIFY_VIDEO_VOLUME': false,
+    'AUTO_UNMUTE': false,
     'PREFER_DASH_MANIFEST': false,
     'NEW_TAB_OPEN_HIGHEST_VIDEO': false,
     'DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY': false,
@@ -165,6 +166,8 @@ export var state = {
     GL_dialogTimer: null,
     GL_profileTimer: null,
     GL_reelsTimer: null,
+    // Auto-unmute: true after the user muted manually (in memory only, cleared on manual unmute or refresh)
+    GL_unmuteManual: false,
     // Filled from IndexedDB by initPersistentCache(); empty until then.
     GL_imageCache: {},
     GL_userIdCache: {},
@@ -174,6 +177,9 @@ export var state = {
     GL_weakCache: {
         overlay: new WeakMap(),
         mutedButton: new WeakMap(),
+        // Auto-unmute: video -> source already handled / video with a retry loop running
+        unmuteDone: new WeakMap(),
+        unmutePending: new WeakSet(),
     },
     debugHotkeyKeyCode: (GM_getValue('G_HOTKEY_DEBUG_KEYCODE')) ? GM_getValue('G_HOTKEY_DEBUG_KEYCODE') : 90,
     settingsHotkeyKeyCode: (GM_getValue('G_HOTKEY_SETTINGS_KEYCODE')) ? GM_getValue('G_HOTKEY_SETTINGS_KEYCODE') : 87,
