@@ -2844,3 +2844,16 @@ export function updatePopupSelectionSummary(root = '.IG_POPUP_DIG') {
 
     $countSpan.text(` (${selectedLabel} / ${totalLabel})`);
 }
+
+/**
+ * getPageKey
+ * @description Page identity: pathname + query, without the carousel's img_index.
+ *
+ * @param  {String}  [href=location.href]
+ * @return {String}
+ */
+export function getPageKey(href = location.href) {
+    const url = new URL(href, location.origin);
+    url.searchParams.delete('img_index');
+    return url.pathname + url.search;
+}
