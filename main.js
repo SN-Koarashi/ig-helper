@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.5.5
+// @version            5.5.6
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -87,6 +87,7 @@
         'HTML5_VIDEO_CONTROL': false,
         'MODIFY_RESOURCE_EXIF': false,
         'MODIFY_VIDEO_VOLUME': false,
+        'AUTO_UNMUTE': false,
         'PREFER_DASH_MANIFEST': false,
         'NEW_TAB_OPEN_HIGHEST_VIDEO': false,
         'DASH_MANIFEST_STORIES_AND_HIGHLIGHTS_ONLY': false,
@@ -236,6 +237,8 @@
         GL_dialogTimer: null,
         GL_profileTimer: null,
         GL_reelsTimer: null,
+        // Auto-unmute: true after the user muted manually (in memory only, cleared on manual unmute or refresh)
+        GL_unmuteManual: false,
         // Filled from IndexedDB by initPersistentCache(); empty until then.
         GL_imageCache: {},
         GL_userIdCache: {},
@@ -245,6 +248,9 @@
         GL_weakCache: {
             overlay: new WeakMap(),
             mutedButton: new WeakMap(),
+            // Auto-unmute: video -> source already handled / video with a retry loop running
+            unmuteDone: new WeakMap(),
+            unmutePending: new WeakSet(),
         },
         debugHotkeyKeyCode: (GM_getValue('G_HOTKEY_DEBUG_KEYCODE')) ? GM_getValue('G_HOTKEY_DEBUG_KEYCODE') : 90,
         settingsHotkeyKeyCode: (GM_getValue('G_HOTKEY_SETTINGS_KEYCODE')) ? GM_getValue('G_HOTKEY_SETTINGS_KEYCODE') : 87,
@@ -265,9 +271,9 @@
          *              is built once and reset (set to null) whenever state.locale changes.
          */
         translationCache: null,
-        // Pathname the image viewer was opened on (null while it is closed); used by
+        // Page key the image viewer was opened on (null while it is closed); used by
         // handleRouteChange() to close the viewer when the user navigates away.
-        imageViewerPathname: null
+        imageViewerPageKey: null
     };
 
     // Observer state (module scope so it exists before the first route check)
@@ -331,6 +337,8 @@
         // Load persistent caches from IndexedDB, then drop expired image entries.
         initPersistentCache().then(() => purgeCache());
         initRouteWatcher();
+        // Videos that started playing before the settings were loaded
+        autoUnmuteAll();
     }, 1500);
     /*******************************/
 
@@ -433,10 +441,10 @@
      */
     function handleRouteChange(attempt) {
         // The image viewer belongs to the page it was opened on: close it as soon as
-        // the pathname changes (back/forward, SPA navigation), just like the injected
-        // buttons. Query-only changes (e.g. ?img_index= on a carousel) keep it open.
+        // the page changes (back/forward, SPA navigation), just like the injected
+        // buttons. Only ?img_index= changes (carousel slides) keep it open.
         // Done before any early return below, so excluded routes are covered too.
-        if (state.imageViewerPathname && state.imageViewerPathname !== location.pathname) {
+        if (state.imageViewerPageKey && state.imageViewerPageKey !== getPageKey()) {
             removeImageViewer();
         }
 
@@ -467,15 +475,9 @@
             return;
         }
 
-        const currentPathname = location.pathname;
-        let previousPathname = '';
-        try {
-            previousPathname = state.currentURL ? new URL(state.currentURL, location.origin).pathname : '';
-            // eslint-disable-next-line no-unused-vars
-        } catch (_) { /* empty */ }
-
-        // Detect if navigation is merely an in-place query change on the same post (e.g., carousel slide change via ?img_index=)
-        const isOnlyParamChange = (previousPathname === currentPathname && state.firstStarted && state.pageLoaded);
+        // Only ?img_index= differs (carousel slide change): still the same page
+        const isOnlyParamChange = state.firstStarted && state.pageLoaded
+            && getPageKey(state.currentURL) === getPageKey();
 
         //if ((state.currentURL != location.href || !state.firstStarted || !state.pageLoaded) && $('section .html-div').length && !$('[data-visualcompletion="loading-state"]').length) {
         const needsRun = (state.currentURL != location.href || !state.firstStarted || !state.pageLoaded);
@@ -993,6 +995,12 @@
                 }
             }
 
+            // Content rendered later inside a post that has no buttons yet
+            if (mutation.addedNodes.length && mutation.target.closest('article:not([data-snig])')) {
+                pageQueue.posts = true;
+                queued = true;
+            }
+
             for (const node of mutation.addedNodes) {
                 if (node.nodeType !== 1) continue;
 
@@ -1484,6 +1492,97 @@
         clearTimeout(state.GL_storyDebounce);
     }
 
+    const AUTO_UNMUTE = {
+        // Speaker icons (language-independent), same ones used by the volume features
+        MUTED_ICON: 'svg > path[d^="M1.5 13.3c-.8"]',
+        UNMUTED_ICON: 'svg > path[d^="M16.636 7.028a1.5"]',
+        MAX_BUTTON_SIZE: 64, // px, the mute button is small; bigger "buttons" are containers
+        MAX_DEPTH: 60,       // stories keep the controls ~20+ levels above the <video>
+        TICK: 250,           // ms between checks while the mute button is not rendered yet
+        MAX_TRIES: 20,       // ~5 s per video
+        MAX_CLICKS: 2,       // React handler first, native click as a fallback
+        VERIFY_DELAY: 400    // ms before checking that the click really unmuted the video
+    };
+
+    /**
+     * tryAutoUnmute
+     * @description Unmute a playing video by clicking Instagram's own mute button (so Instagram's
+     *              state stays in sync), then verify it worked. Retries while the button is not
+     *              rendered yet. Every video source is handled once: a manual mute made later is
+     *              never undone.
+     *
+     * @param  {HTMLVideoElement}  video
+     * @param  {Integer}  [attempt=0]
+     * @param  {Integer}  [clicks=0]
+     * @return {void}
+     */
+    function tryAutoUnmute(video, attempt = 0, clicks = 0) {
+        const { unmuteDone, unmutePending } = state.GL_weakCache;
+        const src = video.currentSrc || video.src;
+
+        // Retries re-enter with attempt > 0; a fresh event must not start a second loop
+        if (attempt === 0 && unmutePending.has(video)) return;
+        unmutePending.delete(video);
+
+        if (!USER_SETTING.AUTO_UNMUTE || state.GL_unmuteManual) return;
+        if (!video.isConnected || video.paused || unmuteDone.get(video) === src) return;
+
+        if (!video.muted) {
+            unmuteDone.set(video, src);
+            return;
+        }
+
+        // Browsers refuse unmuted playback until the user has interacted with the page
+        if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+
+        // Nearest ancestor with a visible "muted" speaker button; stop at the post/story container
+        let button = null;
+
+        for (let node = video.parentElement, depth = 0; node && !button && depth < AUTO_UNMUTE.MAX_DEPTH; node = node.parentElement, depth++) {
+            button = Array.from(node.querySelectorAll(AUTO_UNMUTE.MUTED_ICON))
+                .map((icon) => icon.closest('[role="button"], button'))
+                .find((el) => el &&
+                    el.offsetWidth <= AUTO_UNMUTE.MAX_BUTTON_SIZE &&
+                    el.offsetHeight <= AUTO_UNMUTE.MAX_BUTTON_SIZE &&
+                    !el.closest('[aria-hidden="true"], [inert]') &&
+                    // Stories/highlights also render the previous/next cards (hidden by opacity)
+                    el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true }) !== false
+                ) || null;
+
+            if (node.matches('article, section, main')) break;
+        }
+
+        if (button && clicks >= AUTO_UNMUTE.MAX_CLICKS) {
+            unmuteDone.set(video, src);
+            logger('Auto-unmute: the mute button did not unmute the video, giving up');
+            return;
+        }
+
+        if (button) {
+            clicks++;
+            logger(`Auto-unmute: ${clicks === 1 ? 'react' : 'native'} click`);
+            clicks === 1 ? triggerReactClickHandler(button) : button.click();
+        }
+        else if (attempt >= AUTO_UNMUTE.MAX_TRIES) {
+            logger('Auto-unmute: mute button not found, giving up');
+            return;
+        }
+
+        // Check again: the button may not exist yet, or the click has to be verified
+        unmutePending.add(video);
+        setTimeout(() => tryAutoUnmute(video, attempt + 1, clicks), button ? AUTO_UNMUTE.VERIFY_DELAY : AUTO_UNMUTE.TICK);
+    }
+
+    /**
+     * autoUnmuteAll
+     * @description Catch up with videos that started playing before the script, the setting
+     *              or the first user gesture was ready (their 'playing' event already fired).
+     *
+     * @return {void}
+     */
+    function autoUnmuteAll() {
+        document.querySelectorAll('video').forEach((video) => tryAutoUnmute(video));
+    }
 
     /* Main functions */
 
@@ -2204,6 +2303,8 @@
     /**
      * onReadyMyDW
      * @description Create an event entry point for the download button for the post.
+     *              The page observer does the main work; the repeating timer here is
+     *              only a low-frequency safety net.
      *
      * @param  {Boolean}  NoDialog    - Check if it not showing the dialog
      * @param  {?Boolean}  hasReferrer - Check if the source of the previous page is a story page
@@ -2222,7 +2323,7 @@
 
         // Whether is Instagram dialog?
         if (NoDialog == false) {
-            const maxCall = 100;
+            const maxCall = 50;
             let i = 0;
 
             state.GL_repeat = setInterval(() => {
@@ -2288,10 +2389,9 @@
                     return;
                 }
 
-                logger('onReadyMyDW() Timer', 'repeating to call detection createDownloadButton()');
                 createDownloadButton();
                 i++;
-            }, 50);
+            }, 100);
         }
         else {
             createDownloadButton();
@@ -10145,6 +10245,19 @@
     }
 
     /**
+     * getPageKey
+     * @description Page identity: pathname + query, without the carousel's img_index.
+     *
+     * @param  {String}  [href=location.href]
+     * @return {String}
+     */
+    function getPageKey(href = location.href) {
+        const url = new URL(href, location.origin);
+        url.searchParams.delete('img_index');
+        return url.pathname + url.search;
+    }
+
+    /**
      * IG_createDM
      * @description A dialog showing a list of all media files in the post.
      *
@@ -11038,7 +11151,7 @@
 
     function openImageViewer(imageUrl) {
         removeImageViewer();
-        state.imageViewerPathname = location.pathname;
+        state.imageViewerPageKey = getPageKey();
 
         $body.append(
             `<div id="imageViewer">
@@ -11237,7 +11350,7 @@
     function removeImageViewer() {
         clearInterval(detectMovingViewerTimer);
         detectMovingViewerTimer = null;
-        state.imageViewerPathname = null;
+        state.imageViewerPageKey = null;
         $('#imageViewer').remove();
         $(document).off('mousemove.igHelper');
     }
@@ -11498,6 +11611,7 @@
                 "DIRECT_DOWNLOAD_ALL": "Directly Download All Resources in the Post",
                 "DIRECT_DOWNLOAD_STORY": "Directly Download All Resources in the Story/Highlight",
                 "MODIFY_VIDEO_VOLUME": "Modify Video Volume (Right-Click to Set)",
+                "AUTO_UNMUTE": "Auto-unmute Videos",
                 "MODIFY_RESOURCE_EXIF": "Modify Resource EXIF Properties",
                 "SCROLL_BUTTON": "Enable Scroll Buttons for Reels Page",
                 "PREFER_DASH_MANIFEST": "Prefer DASH Manifest for Higher-Quality Video",
@@ -11538,6 +11652,7 @@
                 "DIRECT_DOWNLOAD_VISIBLE_RESOURCE_INTRO": "Directly download the current resources available in the post.",
                 "DIRECT_DOWNLOAD_ALL_INTRO": "When you click the download button, all resources in the post will be forcibly fetched and downloaded.",
                 "MODIFY_VIDEO_VOLUME_INTRO": "Modify the video playback volume in Reels and posts (right-click to open the volume setting slider).",
+                "AUTO_UNMUTE_INTRO": "Automatically unmute videos that start muted (posts, Reels, stories and highlights).\n\nIf you mute a video manually, videos stay muted until you unmute manually or refresh the page.\n\nNote: browsers may block unmuted playback until you have clicked or pressed a key on the page at least once.",
                 "SCROLL_BUTTON_INTRO": "Enable scroll buttons for the lower right corner of the Reels page.",
                 "PREFER_DASH_MANIFEST_INTRO": "When Instagram returns a DASH manifest for a video (posts, Reels, Stories and Highlights), its resolution is compared with the regular video file and the higher one is downloaded; if both have the same resolution, the DASH manifest is used. The DASH video and audio tracks are downloaded separately and muxed into one MP4. If no manifest is available, the regular video file is downloaded instead.",
                 "NEW_TAB_OPEN_HIGHEST_VIDEO_INTRO": "When opening a video in a new tab (posts, Reels, Stories and Highlights), the highest-quality video-only track from the DASH manifest is compared with the regular video file and the one with the higher resolution is opened; if both are the same, the DASH track is used. A DASH video track has no audio.\n\nThis feature only works when [Prefer DASH Manifest for Higher-Quality Video] is set to TRUE.",
@@ -11838,6 +11953,11 @@
                     }
                 }
 
+                if (name === 'AUTO_UNMUTE') {
+                    state.GL_unmuteManual = false;
+                    autoUnmuteAll();
+                }
+
                 console.log('user settings', name, isChecked);
             }
         });
@@ -12134,6 +12254,35 @@
             batchDownloadPostFiles(links);
         });
 
+        // Auto-unmute (video events do not bubble, hence capture)
+        document.addEventListener('playing', (e) => {
+            if (e.target.tagName === 'VIDEO') tryAutoUnmute(e.target);
+        }, true);
+
+        // First user gesture: videos that were waiting for it can be unmuted now
+        ['pointerup', 'keydown'].forEach((type) => {
+            document.addEventListener(type, () => setTimeout(autoUnmuteAll, 50), { capture: true, once: true });
+        });
+
+        // Manual mute/unmute (trusted events only, so the script's own clicks are ignored).
+        // The capture listener runs before Instagram's, so the icon/video still show the state BEFORE the change.
+        document.addEventListener('click', (e) => {
+            const button = e.isTrusted && e.target.closest?.('[role="button"], button');
+
+            if (!button || button.offsetWidth > AUTO_UNMUTE.MAX_BUTTON_SIZE || button.offsetHeight > AUTO_UNMUTE.MAX_BUTTON_SIZE) return;
+
+            if (button.querySelector(AUTO_UNMUTE.MUTED_ICON)) state.GL_unmuteManual = false;
+            else if (button.querySelector(AUTO_UNMUTE.UNMUTED_ICON)) state.GL_unmuteManual = true;
+        }, true);
+
+        // "M" key toggles the sound of the playing video
+        document.addEventListener('keydown', (e) => {
+            if (!e.isTrusted || e.key?.toLowerCase() !== 'm' || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+
+            const video = Array.from(document.querySelectorAll('video')).find((v) => !v.paused);
+            if (video) state.GL_unmuteManual = !video.muted;
+        }, true);
         $body.on('click', '.IG_POPUP_DIG_TITLE #batch_download_thumbnail', async function () {
             if ($('.IG_POPUP_DIG #_SNLOAD').length > 0) return;
 
