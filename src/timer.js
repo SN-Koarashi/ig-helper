@@ -7,7 +7,7 @@ import {
     logger, checkingScriptUpdate, restoreMarkedContainers, toggleVolumeSilder,
     triggerReactClickHandler, setStoryProgressIndexByUsername, updateHighlightThumbnailButton,
     getHighlightButtonContainer, updateStoryThumbnailButton, getStoryButtonContainer,
-    getHighlightCurrentTimeElement, setTimeElementDateAndLocaleTime
+    getHighlightCurrentTimeElement, setTimeElementDateAndLocaleTime, getPageKey
 } from "./utils/general";
 import { onReadyMyDW, initPostVideoFunction, createDownloadButton, tagCarouselSlides } from "./functions/post";
 import { onReels, attachReelsButtons } from "./functions/reel";
@@ -117,10 +117,10 @@ export function initRouteWatcher() {
  */
 function handleRouteChange(attempt) {
     // The image viewer belongs to the page it was opened on: close it as soon as
-    // the pathname changes (back/forward, SPA navigation), just like the injected
-    // buttons. Query-only changes (e.g. ?img_index= on a carousel) keep it open.
+    // the page changes (back/forward, SPA navigation), just like the injected
+    // buttons. Only ?img_index= changes (carousel slides) keep it open.
     // Done before any early return below, so excluded routes are covered too.
-    if (state.imageViewerPathname && state.imageViewerPathname !== location.pathname) {
+    if (state.imageViewerPageKey && state.imageViewerPageKey !== getPageKey()) {
         removeImageViewer();
     }
 
@@ -151,15 +151,9 @@ function handleRouteChange(attempt) {
         return;
     }
 
-    const currentPathname = location.pathname;
-    let previousPathname = '';
-    try {
-        previousPathname = state.currentURL ? new URL(state.currentURL, location.origin).pathname : '';
-        // eslint-disable-next-line no-unused-vars
-    } catch (_) { /* empty */ }
-
-    // Detect if navigation is merely an in-place query change on the same post (e.g., carousel slide change via ?img_index=)
-    const isOnlyParamChange = (previousPathname === currentPathname && state.firstStarted && state.pageLoaded);
+    // Only ?img_index= differs (carousel slide change): still the same page
+    const isOnlyParamChange = state.firstStarted && state.pageLoaded
+        && getPageKey(state.currentURL) === getPageKey();
 
     //if ((state.currentURL != location.href || !state.firstStarted || !state.pageLoaded) && $('section .html-div').length && !$('[data-visualcompletion="loading-state"]').length) {
     const needsRun = (state.currentURL != location.href || !state.firstStarted || !state.pageLoaded);

@@ -200,9 +200,9 @@ export var state = {
      *              is built once and reset (set to null) whenever state.locale changes.
      */
     translationCache: null,
-    // Pathname the image viewer was opened on (null while it is closed); used by
+    // Page key the image viewer was opened on (null while it is closed); used by
     // handleRouteChange() to close the viewer when the user navigates away.
-    imageViewerPathname: null
+    imageViewerPageKey: null
 };
 
 // Observer state (module scope so it exists before the first route check)
