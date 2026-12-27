@@ -76,6 +76,7 @@
     // ??? PLEASE CHANGE SETTING WITH MENU ???
     const USER_SETTING = {
         'AUTO_RENAME': true,
+        'FORCE_JPG_EXTENSION': false,
         'MATCH_VIDEO_FILENAME_TO_THUMBNAIL': false,
         'CAPTURE_IMAGE_VIA_MEDIA_CACHE': true,
         'CHECK_FOR_UPDATE': true,
@@ -8778,7 +8779,10 @@
                     shortcode &&
                     sourceType === 'photo';
 
-                if (USER_SETTING.USE_EXTERNAL_DOWNLOAD_MODE && !needsExifRewrite) {
+                // A forced .jpg goes through fetch() too, so triggerDownload() can relabel the blob
+                const forcesJpg = USER_SETTING.FORCE_JPG_EXTENSION && filetype === 'jpg';
+
+                if (USER_SETTING.USE_EXTERNAL_DOWNLOAD_MODE && !needsExifRewrite && !forcesJpg) {
                     GM_download({
                         url: downloadLink,
                         name: downloadName,
@@ -9258,6 +9262,11 @@
      */
     function triggerDownload(blob, filename) {
         return new Promise(resolve => {
+            // Relabel the blob so the browser keeps the forced .jpg extension (bytes are unchanged)
+            if (USER_SETTING.FORCE_JPG_EXTENSION && filename.endsWith('.jpg') && blob.type !== 'image/jpeg') {
+                blob = new Blob([blob], { type: 'image/jpeg' });
+            }
+
             const url = URL.createObjectURL(blob);
 
             if (USER_SETTING.USE_EXTERNAL_DOWNLOAD_MODE) {
@@ -9389,6 +9398,7 @@
      */
     function resolveImageFiletype(filetype, { mime, url } = {}) {
         if (filetype !== 'jpg') return filetype;
+        if (USER_SETTING.FORCE_JPG_EXTENSION) return 'jpg';
 
         /**
          * IMAGE_EXTENSIONS_BY_MIME / IMAGE_EXTENSIONS_BY_SUFFIX
@@ -11599,6 +11609,7 @@
                 "NO_CHECK_RESOURCE": "You need to select a resource to download.",
                 "NO_VID_URL": "Cannot find video URL.",
                 "SETTING": "Settings",
+                "FORCE_JPG_EXTENSION": "Always Save Images with .jpg Extension",
                 "AUTO_RENAME": "Automatically Rename Files (Right-Click to Set)",
                 "MATCH_VIDEO_FILENAME_TO_THUMBNAIL": "Match Video Filename to Its Thumbnail",
                 "RENAME_PUBLISH_DATE": "Set Renamed File Timestamp to Resource Publish Date",
@@ -11642,7 +11653,8 @@
                     "If set to false, the file name will remain unchanged.",
                     "Example: instagram_321565527_679025940443063_4318007696887450953_n.jpg"
                 ],
-                "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "For downloaded videos (stories, highlights, reels, posts), use the video's own thumbnail original filename (the part before the file extension). The video's username is kept as a prefix and the extension is forced to match the saved file (.mp4 for the video, or .m4a for the separate audio track saved when DASH muxing fails).\n\nExample: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nTakes priority over [Automatically Rename Files] / [Set Renamed File Timestamp to Resource Publish Date] for video files, and also applies when [Prefer DASH Manifest for Higher-Quality Story/Highlight Video] downloads video and audio separately.",
+                "FORCE_JPG_EXTENSION_INTRO": "Downloaded images always get the .jpg extension, even when Instagram serves WEBP, PNG or another format. Only the file name and type label change, the image is not converted.",
+                "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "For downloaded videos (stories, highlights, reels, posts), use the video's own thumbnail original filename (the part before the file extension). The video's username is kept as a prefix and the extension is forced to match the saved file (.mp4 for the video, or .m4a for the separate audio track saved when DASH muxing fails).\n\nExample: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nTakes priority over [Automatically Rename Files] / [Set Renamed File Timestamp to Resource Publish Date] for video files, and also applies when [Prefer DASH Manifest for Higher-Quality Video] downloads video and audio separately.",
                 "RENAME_PUBLISH_DATE_INTRO": "Sets the timestamp in the file rename format to the resource publish date (browser time zone).\n\nThis feature only works when [Automatically Rename Files] is set to TRUE.",
                 "RENAME_LOCATE_DATE_INTRO": "Modify the renamed file timestamp date format to the browser's local time, and format it to your preferred regional date format.\n\nThis feature only works when [Automatically Rename Files] is set to TRUE.",
                 "DISABLE_VIDEO_LOOPING_INTRO": "Disable video auto-looping in Reels and posts.",
