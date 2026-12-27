@@ -38,6 +38,7 @@
     "NO_CHECK_RESOURCE": "Kamu harus memilih sumber daya untuk diunduh.",
     "NO_VID_URL": "Tidak dapat menemukan URL video.",
     "SETTING": "Pengaturan",
+    "FORCE_JPG_EXTENSION": "Selalu simpan gambar dengan ekstensi .jpg",
     "AUTO_RENAME": "Ganti nama file secara otomatis (klik kanan untuk mengatur)",
     "MATCH_VIDEO_FILENAME_TO_THUMBNAIL": "Samakan nama file video dengan nama file thumbnail-nya",
     "RENAME_PUBLISH_DATE": "Atur stempel waktu file yang diganti namanya ke tanggal publikasi sumber daya",
@@ -80,7 +81,8 @@
         "Jika diatur ke false, nama file akan tetap tidak berubah.",
         "Contoh: instagram_321565527_679025940443063_4318007696887450953_n.jpg"
     ],
-    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Untuk video yang diunduh (cerita, sorotan, Reels, postingan), gunakan nama file asli dari thumbnail video itu sendiri (bagian sebelum ekstensi file). Nama pengguna video tetap dipertahankan sebagai awalan, dan ekstensinya disesuaikan dengan file yang disimpan (.mp4 untuk video, atau .m4a untuk trek audio terpisah yang disimpan saat penggabungan DASH gagal).\n\nContoh: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nLebih diutamakan daripada [Ganti nama file secara otomatis] / [Atur stempel waktu file yang diganti namanya ke tanggal publikasi sumber daya] untuk file video, dan juga berlaku saat [Utamakan manifes DASH untuk video cerita/sorotan berkualitas lebih tinggi] mengunduh video dan audio secara terpisah.",
+    "FORCE_JPG_EXTENSION_INTRO": "Gambar yang diunduh selalu menggunakan ekstensi .jpg, bahkan ketika Instagram menyediakannya dalam format WEBP, PNG, atau format lainnya. Hanya nama file dan label jenis yang berubah; gambar tidak dikonversi.",
+    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Untuk video yang diunduh (cerita, sorotan, Reels, postingan), gunakan nama file asli dari thumbnail video itu sendiri (bagian sebelum ekstensi file). Nama pengguna video tetap dipertahankan sebagai awalan, dan ekstensinya disesuaikan dengan file yang disimpan (.mp4 untuk video, atau .m4a untuk trek audio terpisah yang disimpan saat penggabungan DASH gagal).\n\nContoh: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nLebih diutamakan daripada [Ganti nama file secara otomatis] / [Atur stempel waktu file yang diganti namanya ke tanggal publikasi sumber daya] untuk file video, dan juga berlaku saat [Utamakan manifes DASH untuk video berkualitas lebih tinggi] mengunduh video dan audio secara terpisah.",
     "RENAME_PUBLISH_DATE_INTRO": "Mengatur stempel waktu dalam format penggantian nama file ke tanggal publikasi sumber daya (zona waktu browser).\n\nFitur ini hanya berfungsi saat [Ganti nama file secara otomatis] diatur ke TRUE.",
     "RENAME_LOCATE_DATE_INTRO": "Mengubah format tanggal stempel waktu file yang diganti namanya ke waktu lokal browser dan memformatnya ke format tanggal regional yang kamu inginkan.\n\nFitur ini hanya berfungsi saat [Ganti nama file secara otomatis] diatur ke TRUE.",
     "DISABLE_VIDEO_LOOPING_INTRO": "Nonaktifkan pemutaran video berulang otomatis di Reels dan postingan.",

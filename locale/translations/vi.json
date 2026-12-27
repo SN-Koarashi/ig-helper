@@ -38,6 +38,7 @@
     "NO_CHECK_RESOURCE": "Bạn cần chọn một tài nguyên để tải xuống.",
     "NO_VID_URL": "Không tìm thấy URL video.",
     "SETTING": "Cài đặt",
+    "FORCE_JPG_EXTENSION": "Luôn lưu hình ảnh với phần mở rộng .jpg",
     "AUTO_RENAME": "Tự động đổi tên tệp (nhấp chuột phải để đặt)",
     "MATCH_VIDEO_FILENAME_TO_THUMBNAIL": "Đặt tên tệp video khớp với tên tệp hình thu nhỏ",
     "RENAME_PUBLISH_DATE": "Đặt dấu thời gian của tệp đã đổi tên thành ngày đăng tài nguyên",
@@ -80,7 +81,8 @@
         "Nếu đặt thành false, tên tệp sẽ giữ nguyên.",
         "Ví dụ: instagram_321565527_679025940443063_4318007696887450953_n.jpg"
     ],
-    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Đối với video đã tải xuống (tin, tin nổi bật, Reels, bài viết), dùng tên tệp gốc của chính hình thu nhỏ của video (phần trước phần mở rộng tệp). Tên người dùng của video được giữ làm tiền tố và phần mở rộng được buộc khớp với tệp đã lưu (.mp4 cho video, hoặc .m4a cho bản âm thanh riêng được lưu khi ghép DASH thất bại).\n\nVí dụ: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nĐược ưu tiên hơn「Tự động đổi tên tệp」 /「Đặt dấu thời gian của tệp đã đổi tên thành ngày đăng tài nguyên」đối với tệp video, và cũng áp dụng khi「Ưu tiên DASH Manifest để có video tin/tin nổi bật chất lượng cao hơn」tải video và âm thanh riêng biệt.",
+    "FORCE_JPG_EXTENSION_INTRO": "Hình ảnh đã tải xuống luôn có phần mở rộng .jpg, ngay cả khi Instagram cung cấp chúng ở định dạng WEBP, PNG hoặc định dạng khác. Chỉ tên tệp và nhãn loại thay đổi; hình ảnh không được chuyển đổi.",
+    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Đối với video đã tải xuống (tin, tin nổi bật, Reels, bài viết), dùng tên tệp gốc của chính hình thu nhỏ của video (phần trước phần mở rộng tệp). Tên người dùng của video được giữ làm tiền tố và phần mở rộng được buộc khớp với tệp đã lưu (.mp4 cho video, hoặc .m4a cho bản âm thanh riêng được lưu khi ghép DASH thất bại).\n\nVí dụ: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nĐược ưu tiên hơn「Tự động đổi tên tệp」 /「Đặt dấu thời gian của tệp đã đổi tên thành ngày đăng tài nguyên」đối với tệp video, và cũng áp dụng khi「Ưu tiên DASH Manifest để có video chất lượng cao hơn」tải video và âm thanh riêng biệt.",
     "RENAME_PUBLISH_DATE_INTRO": "Đặt dấu thời gian trong định dạng đổi tên tệp thành ngày đăng tài nguyên (múi giờ của trình duyệt).\n\nTính năng này chỉ hoạt động khi「Tự động đổi tên tệp」được đặt thành TRUE.",
     "RENAME_LOCATE_DATE_INTRO": "Sửa đổi định dạng ngày của dấu thời gian cho tệp đã đổi tên sang giờ địa phương của trình duyệt và định dạng theo kiểu ngày khu vực bạn muốn.\n\nTính năng này chỉ hoạt động khi「Tự động đổi tên tệp」được đặt thành TRUE.",
     "DISABLE_VIDEO_LOOPING_INTRO": "Tắt tự động lặp video trong Reels và bài viết.",

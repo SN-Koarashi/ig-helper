@@ -38,6 +38,7 @@
     "NO_CHECK_RESOURCE": "Du musst eine Ressource zum Herunterladen auswählen.",
     "NO_VID_URL": "Video-URL kann nicht gefunden werden.",
     "SETTING": "Einstellungen",
+    "FORCE_JPG_EXTENSION": "Bilder immer mit der Dateiendung .jpg speichern",
     "AUTO_RENAME": "Dateien automatisch umbenennen (Rechtsklick zum Festlegen)",
     "MATCH_VIDEO_FILENAME_TO_THUMBNAIL": "Videodateinamen an den Dateinamen des Vorschaubilds anpassen",
     "RENAME_PUBLISH_DATE": "Zeitstempel der umbenannten Datei auf das Veröffentlichungsdatum der Ressource setzen",
@@ -80,7 +81,8 @@
         "Wenn auf falsch gesetzt, bleibt der Dateiname unverändert.",
         "Beispiel: instagram_321565527_679025940443063_4318007696887450953_n.jpg"
     ],
-    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Verwendet für heruntergeladene Videos (Stories, Highlights, Reels, Beiträge) den ursprünglichen Dateinamen des eigenen Vorschaubilds des Videos (den Teil vor der Dateierweiterung). Der Benutzername des Videos bleibt als Präfix erhalten, und die Erweiterung wird an die gespeicherte Datei angepasst (.mp4 für das Video oder .m4a für die separate Audiospur, die gespeichert wird, wenn das DASH-Muxing fehlschlägt).\n\nBeispiel: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nHat bei Videodateien Vorrang vor [Dateien automatisch umbenennen] / [Zeitstempel der umbenannten Datei auf das Veröffentlichungsdatum der Ressource setzen] und gilt auch, wenn [DASH-Manifest für Story-/Highlight-Videos in höherer Qualität bevorzugen] Video und Audio separat herunterlädt.",
+    "FORCE_JPG_EXTENSION_INTRO": "Heruntergeladene Bilder erhalten immer die Dateiendung .jpg, auch wenn Instagram sie im WEBP-, PNG- oder einem anderen Format bereitstellt. Nur der Dateiname und die Typkennzeichnung ändern sich; das Bild wird nicht konvertiert.",
+    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Verwendet für heruntergeladene Videos (Stories, Highlights, Reels, Beiträge) den ursprünglichen Dateinamen des eigenen Vorschaubilds des Videos (den Teil vor der Dateierweiterung). Der Benutzername des Videos bleibt als Präfix erhalten, und die Erweiterung wird an die gespeicherte Datei angepasst (.mp4 für das Video oder .m4a für die separate Audiospur, die gespeichert wird, wenn das DASH-Muxing fehlschlägt).\n\nBeispiel: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nHat bei Videodateien Vorrang vor [Dateien automatisch umbenennen] / [Zeitstempel der umbenannten Datei auf das Veröffentlichungsdatum der Ressource setzen] und gilt auch, wenn [DASH-Manifest für Videos in höherer Qualität bevorzugen] Video und Audio separat herunterlädt.",
     "RENAME_PUBLISH_DATE_INTRO": "Setzt den Zeitstempel im Dateiumbenennungsformat auf das Veröffentlichungsdatum der Ressource (Zeitzone des Browsers).\n\nDiese Funktion funktioniert nur, wenn [Dateien automatisch umbenennen] auf WAHR gesetzt ist.",
     "RENAME_LOCATE_DATE_INTRO": "Ändert das Datumsformat des Zeitstempels der umbenannten Datei auf die lokale Zeit des Browsers und formatiert es in dein bevorzugtes regionales Datumsformat.\n\nDiese Funktion funktioniert nur, wenn [Dateien automatisch umbenennen] auf WAHR gesetzt ist.",
     "DISABLE_VIDEO_LOOPING_INTRO": "Deaktiviert die automatische Videowiedergabe in Schleife in Reels und Beiträgen.",

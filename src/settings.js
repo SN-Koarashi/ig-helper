@@ -5,6 +5,7 @@
 // ??? PLEASE CHANGE SETTING WITH MENU ???
 export const USER_SETTING = {
     'AUTO_RENAME': true,
+    'FORCE_JPG_EXTENSION': false,
     'MATCH_VIDEO_FILENAME_TO_THUMBNAIL': false,
     'CAPTURE_IMAGE_VIA_MEDIA_CACHE': true,
     'CHECK_FOR_UPDATE': true,

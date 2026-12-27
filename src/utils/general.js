@@ -1379,7 +1379,10 @@ export function saveFiles(downloadLink, metadata) {
                 shortcode &&
                 sourceType === 'photo';
 
-            if (USER_SETTING.USE_EXTERNAL_DOWNLOAD_MODE && !needsExifRewrite) {
+            // A forced .jpg goes through fetch() too, so triggerDownload() can relabel the blob
+            const forcesJpg = USER_SETTING.FORCE_JPG_EXTENSION && filetype === 'jpg';
+
+            if (USER_SETTING.USE_EXTERNAL_DOWNLOAD_MODE && !needsExifRewrite && !forcesJpg) {
                 GM_download({
                     url: downloadLink,
                     name: downloadName,
@@ -1859,6 +1862,11 @@ export async function tryHandleDashFromMediaItem({
  */
 export function triggerDownload(blob, filename) {
     return new Promise(resolve => {
+        // Relabel the blob so the browser keeps the forced .jpg extension (bytes are unchanged)
+        if (USER_SETTING.FORCE_JPG_EXTENSION && filename.endsWith('.jpg') && blob.type !== 'image/jpeg') {
+            blob = new Blob([blob], { type: 'image/jpeg' });
+        }
+
         const url = URL.createObjectURL(blob);
 
         if (USER_SETTING.USE_EXTERNAL_DOWNLOAD_MODE) {
@@ -1990,6 +1998,7 @@ export function getSaveFileName(downloadLink, metadata) {
  */
 function resolveImageFiletype(filetype, { mime, url } = {}) {
     if (filetype !== 'jpg') return filetype;
+    if (USER_SETTING.FORCE_JPG_EXTENSION) return 'jpg';
 
     /**
      * IMAGE_EXTENSIONS_BY_MIME / IMAGE_EXTENSIONS_BY_SUFFIX
