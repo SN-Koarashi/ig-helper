@@ -38,6 +38,7 @@
     "NO_CHECK_RESOURCE": "Você precisa selecionar um recurso para baixar.",
     "NO_VID_URL": "Não foi possível encontrar o URL do vídeo.",
     "SETTING": "Configurações",
+    "FORCE_JPG_EXTENSION": "Sempre salvar imagens com a extensão .jpg",
     "AUTO_RENAME": "Renomear arquivos automaticamente (clique com o botão direito para definir)",
     "MATCH_VIDEO_FILENAME_TO_THUMBNAIL": "Fazer o nome do arquivo de vídeo corresponder ao nome do arquivo da miniatura",
     "RENAME_PUBLISH_DATE": "Definir o carimbo de data/hora do arquivo renomeado para a data de publicação do recurso",
@@ -80,7 +81,8 @@
         "Se definido como falso, o nome do arquivo permanecerá inalterado.",
         "Exemplo: instagram_321565527_679025940443063_4318007696887450953_n.jpg"
     ],
-    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Para vídeos baixados (stories, destaques, Reels, publicações), usar o nome de arquivo original da própria miniatura do vídeo (a parte antes da extensão). O nome de usuário do vídeo é mantido como prefixo e a extensão é ajustada ao arquivo salvo (.mp4 para o vídeo ou .m4a para a faixa de áudio separada, salva quando falha a combinação das faixas DASH).\n\nExemplo: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nTem prioridade sobre [Renomear arquivos automaticamente] / [Definir o carimbo de data/hora do arquivo renomeado para a data de publicação do recurso] para arquivos de vídeo e também se aplica quando [Preferir o manifesto DASH para vídeos de story/destaque com qualidade mais alta] baixa o vídeo e o áudio separadamente.",
+    "FORCE_JPG_EXTENSION_INTRO": "As imagens baixadas sempre recebem a extensão .jpg, mesmo quando o Instagram as fornece em WEBP, PNG ou outro formato. Apenas o nome do arquivo e o rótulo do tipo mudam; a imagem não é convertida.",
+    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Para vídeos baixados (stories, destaques, Reels, publicações), usar o nome de arquivo original da própria miniatura do vídeo (a parte antes da extensão). O nome de usuário do vídeo é mantido como prefixo e a extensão é ajustada ao arquivo salvo (.mp4 para o vídeo ou .m4a para a faixa de áudio separada, salva quando falha a combinação das faixas DASH).\n\nExemplo: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nTem prioridade sobre [Renomear arquivos automaticamente] / [Definir o carimbo de data/hora do arquivo renomeado para a data de publicação do recurso] para arquivos de vídeo e também se aplica quando [Preferir o manifesto DASH para vídeos com qualidade mais alta] baixa o vídeo e o áudio separadamente.",
     "RENAME_PUBLISH_DATE_INTRO": "Define o carimbo de data/hora no formato de renomeação de arquivo para a data de publicação do recurso (fuso horário do navegador).\n\nEsse recurso só funciona quando [Renomear arquivos automaticamente] está definido como VERDADEIRO.",
     "RENAME_LOCATE_DATE_INTRO": "Modificar o formato da data do carimbo de data/hora do arquivo renomeado para a hora local do navegador e formatá-lo para o formato de data regional de sua preferência.\n\nEsse recurso só funciona quando [Renomear arquivos automaticamente] está definido como VERDADEIRO.",
     "DISABLE_VIDEO_LOOPING_INTRO": "Desativar a reprodução automática em loop de vídeos em Reels e publicações.",

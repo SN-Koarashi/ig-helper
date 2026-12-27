@@ -38,6 +38,7 @@
     "NO_CHECK_RESOURCE": "Vous devez sélectionner une ressource à télécharger.",
     "NO_VID_URL": "Impossible de trouver l'URL de la vidéo.",
     "SETTING": "Paramètres",
+    "FORCE_JPG_EXTENSION": "Toujours enregistrer les images avec l’extension .jpg",
     "AUTO_RENAME": "Renommer automatiquement les fichiers (clic droit pour configurer)",
     "MATCH_VIDEO_FILENAME_TO_THUMBNAIL": "Faire correspondre le nom du fichier vidéo à celui de la miniature",
     "RENAME_PUBLISH_DATE": "Définir l'horodatage des fichiers renommés à la date de publication de la ressource",
@@ -80,7 +81,8 @@
         "Si défini sur faux, le nom du fichier restera inchangé.",
         "Exemple : instagram_321565527_679025940443063_4318007696887450953_n.jpg"
     ],
-    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Pour les vidéos téléchargées (stories, contenus à la une, Reels, posts), utiliser le nom de fichier d'origine de la miniature de la vidéo (la partie avant l'extension). Le nom d'utilisateur de la vidéo est conservé en préfixe et l'extension est adaptée au fichier enregistré (.mp4 pour la vidéo, ou .m4a pour la piste audio séparée enregistrée lorsque le multiplexage DASH échoue).\n\nExemple : instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nPrioritaire sur [Renommer automatiquement les fichiers] / [Définir l'horodatage des fichiers renommés à la date de publication de la ressource] pour les fichiers vidéo, et s'applique également lorsque [Préférer le manifeste DASH pour des vidéos de story/contenu à la une de meilleure qualité] télécharge la vidéo et l'audio séparément.",
+    "FORCE_JPG_EXTENSION_INTRO": "Les images téléchargées portent toujours l’extension .jpg, même lorsqu’Instagram les fournit au format WEBP, PNG ou dans un autre format. Seuls le nom du fichier et l’étiquette du type changent ; l’image n’est pas convertie.",
+    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Pour les vidéos téléchargées (stories, contenus à la une, Reels, posts), utiliser le nom de fichier d'origine de la miniature de la vidéo (la partie avant l'extension). Le nom d'utilisateur de la vidéo est conservé en préfixe et l'extension est adaptée au fichier enregistré (.mp4 pour la vidéo, ou .m4a pour la piste audio séparée enregistrée lorsque le multiplexage DASH échoue).\n\nExemple : instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nPrioritaire sur [Renommer automatiquement les fichiers] / [Définir l'horodatage des fichiers renommés à la date de publication de la ressource] pour les fichiers vidéo, et s'applique également lorsque [Préférer le manifeste DASH pour des vidéos de meilleure qualité] télécharge la vidéo et l'audio séparément.",
     "RENAME_PUBLISH_DATE_INTRO": "Définit l'horodatage dans le format de renommage du fichier à la date de publication de la ressource (fuseau horaire du navigateur).\n\nCette fonctionnalité fonctionne uniquement lorsque [Renommer automatiquement les fichiers] est défini sur VRAI.",
     "RENAME_LOCATE_DATE_INTRO": "Modifie le format de date de l'horodatage du fichier renommé selon l'heure locale du navigateur et le formate dans votre format de date régional préféré.\n\nCette fonctionnalité fonctionne uniquement lorsque [Renommer automatiquement les fichiers] est défini sur VRAI.",
     "DISABLE_VIDEO_LOOPING_INTRO": "Désactiver la lecture automatique en boucle des vidéos dans les Reels et les posts.",

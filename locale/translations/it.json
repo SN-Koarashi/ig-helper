@@ -38,6 +38,7 @@
     "NO_CHECK_RESOURCE": "Devi selezionare una risorsa da scaricare.",
     "NO_VID_URL": "Impossibile trovare l'URL del video.",
     "SETTING": "Impostazioni",
+    "FORCE_JPG_EXTENSION": "Salva sempre le immagini con estensione .jpg",
     "AUTO_RENAME": "Rinomina automaticamente i file (clic destro per impostare)",
     "MATCH_VIDEO_FILENAME_TO_THUMBNAIL": "Fai corrispondere il nome del file video a quello della miniatura",
     "RENAME_PUBLISH_DATE": "Imposta il timestamp del file rinominato sulla data di pubblicazione della risorsa",
@@ -80,7 +81,8 @@
         "Se impostato su false, il nome del file rimarrà invariato.",
         "Esempio: instagram_321565527_679025940443063_4318007696887450953_n.jpg"
     ],
-    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Per i video scaricati (storie, contenuti in evidenza, Reels, post), usa il nome file originale della miniatura del video stesso (la parte prima dell'estensione). Il nome utente del video viene mantenuto come prefisso e l'estensione viene adattata al file salvato (.mp4 per il video o .m4a per la traccia audio separata, salvata se non riesce l'unione delle tracce video e audio tramite DASH).\n\nEsempio: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nHa la priorità su [Rinomina automaticamente i file] / [Imposta il timestamp del file rinominato sulla data di pubblicazione della risorsa] per i file video e si applica anche quando [Preferisci il manifest DASH per video di storie/in evidenza di qualità superiore] scarica video e audio separatamente.",
+    "FORCE_JPG_EXTENSION_INTRO": "Le immagini scaricate avranno sempre l’estensione .jpg, anche quando Instagram le fornisce in formato WEBP, PNG o in un altro formato. Cambiano solo il nome del file e l’etichetta del tipo; l’immagine non viene convertita.",
+    "MATCH_VIDEO_FILENAME_TO_THUMBNAIL_INTRO": "Per i video scaricati (storie, contenuti in evidenza, Reels, post), usa il nome file originale della miniatura del video stesso (la parte prima dell'estensione). Il nome utente del video viene mantenuto come prefisso e l'estensione viene adattata al file salvato (.mp4 per il video o .m4a per la traccia audio separata, salvata se non riesce l'unione delle tracce video e audio tramite DASH).\n\nEsempio: instagram_793678102_1796531621502252_4676558487041098231_n.jpg -> instagram_793678102_1796531621502252_4676558487041098231_n.mp4\n\nHa la priorità su [Rinomina automaticamente i file] / [Imposta il timestamp del file rinominato sulla data di pubblicazione della risorsa] per i file video e si applica anche quando [Preferisci il manifest DASH per video di qualità superiore] scarica video e audio separatamente.",
     "RENAME_PUBLISH_DATE_INTRO": "Imposta il timestamp nel formato di rinomina del file sulla data di pubblicazione della risorsa (fuso orario del browser).\n\nQuesta funzione funziona solo quando [Rinomina automaticamente i file] è impostato su TRUE.",
     "RENAME_LOCATE_DATE_INTRO": "Modifica il formato della data del timestamp del file rinominato sull'ora locale del browser e lo formatta secondo il formato regionale preferito.\n\nQuesta funzione funziona solo quando [Rinomina automaticamente i file] è impostato su TRUE.",
     "DISABLE_VIDEO_LOOPING_INTRO": "Disabilita il loop automatico dei video nei Reels e nei post.",
