@@ -169,6 +169,9 @@ export var state = {
     GL_reelsTimer: null,
     // Auto-unmute: true after the user muted manually (in memory only, cleared on manual unmute or refresh)
     GL_unmuteManual: false,
+    // true once GM_xmlhttpRequest failed and fetch() worked for an Instagram API
+    // request (e.g. in a container tab): requestInstagramAPI() then tries fetch() first.
+    GL_apiPreferPageFetch: false,
     // Filled from IndexedDB by initPersistentCache(); empty until then.
     GL_imageCache: {},
     GL_userIdCache: {},

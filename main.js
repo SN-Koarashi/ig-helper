@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.6.0
+// @version            5.6.1
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -240,6 +240,9 @@
         GL_reelsTimer: null,
         // Auto-unmute: true after the user muted manually (in memory only, cleared on manual unmute or refresh)
         GL_unmuteManual: false,
+        // true once GM_xmlhttpRequest failed and fetch() worked for an Instagram API
+        // request (e.g. in a container tab): requestInstagramAPI() then tries fetch() first.
+        GL_apiPreferPageFetch: false,
         // Filled from IndexedDB by initPersistentCache(); empty until then.
         GL_imageCache: {},
         GL_userIdCache: {},
@@ -6741,56 +6744,47 @@
      * @param  {Integer}  highlightId
      * @return {Object}
      */
-    function getHighlightStories(highlightId) {
-        return new Promise((resolve, reject) => {
-            const api = buildGraphQLData(
-                '29299425373007309',
-                {
-                    "initial_reel_id": `highlight:${highlightId}`,
-                    "reel_ids": [`highlight:${highlightId}`],
-                    "first": 999,
-                    "last": 0,
-                    "__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider": true
-                },
-                "PolarisStoriesV3HighlightsPageQuery",
-                "comet.igweb.PolarisProfilePostsTabRoute",
-                "xdt_api__v1__feed__reels_media__connection"
-            );
+    async function getHighlightStories(highlightId) {
+        const api = buildGraphQLData(
+            '29299425373007309',
+            {
+                "initial_reel_id": `highlight:${highlightId}`,
+                "reel_ids": [`highlight:${highlightId}`],
+                "first": 999,
+                "last": 0,
+                "__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider": true
+            },
+            "PolarisStoriesV3HighlightsPageQuery",
+            "comet.igweb.PolarisProfilePostsTabRoute",
+            "xdt_api__v1__feed__reels_media__connection"
+        );
 
-            GM_xmlhttpRequest({
-                method: "POST",
-                url: api.url,
-                data: api.body,
-                headers: api.headers,
-                onload: async function (response) {
-                    try {
-                        let obj = JSON.parse(response.response);
-                        console.log(obj);
-
-                        try {
-                            const owner = obj?.data?.xdt_api__v1__feed__reels_media__connection?.edges?.[0]?.node?.user;
-                            const ownerId = owner?.pk ?? owner?.id;
-                            if (owner?.username && ownerId) {
-                                await reconcileOwnerFromApiResponse(owner.username, ownerId);
-                            }
-                        }
-                        catch (reconcileErr) {
-                            logger('getHighlightStories()', 'owner reconciliation failed', reconcileErr);
-                        }
-
-                        resolve(obj);
-                    }
-                    catch (err) {
-                        logger('getHighlightStories()', 'reject', err.message);
-                        reject(err);
-                    }
-                },
-                onerror: function (err) {
-                    logger('getHighlightStories()', 'reject', err);
-                    reject(err);
-                }
+        let obj;
+        try {
+            obj = await requestInstagramAPI(api, {
+                label: 'getHighlightStories()',
+                isValid: (res) => res?.data?.xdt_api__v1__feed__reels_media__connection != null
             });
-        });
+        }
+        catch (err) {
+            logger('getHighlightStories()', 'reject', err.message);
+            throw err;
+        }
+
+        console.log(obj);
+
+        try {
+            const owner = obj?.data?.xdt_api__v1__feed__reels_media__connection?.edges?.[0]?.node?.user;
+            const ownerId = owner?.pk ?? owner?.id;
+            if (owner?.username && ownerId) {
+                await reconcileOwnerFromApiResponse(owner.username, ownerId);
+            }
+        }
+        catch (reconcileErr) {
+            logger('getHighlightStories()', 'owner reconciliation failed', reconcileErr);
+        }
+
+        return obj;
     }
 
     /**
@@ -6808,80 +6802,74 @@
      * @param  {Boolean=} _retried         - Internal flag to prevent infinite retry loops.
      * @return {Object}
      */
-    function getStories(userId, expectedUsername, _retried) {
-        return new Promise((resolve, reject) => {
-            const api = buildGraphQLData(
-                "29170422829314651",
-                {
-                    "reel_ids_arr": [userId],
-                    "__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider": true
-                },
-                "PolarisStoriesV3ReelPageStandaloneQuery",
-                "comet.igweb.PolarisProfilePostsTabRoute",
-                "xdt_api__v1__feed__reels_media"
-            );
+    async function getStories(userId, expectedUsername, _retried) {
+        const api = buildGraphQLData(
+            "29170422829314651",
+            {
+                "reel_ids_arr": [userId],
+                "__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider": true
+            },
+            "PolarisStoriesV3ReelPageStandaloneQuery",
+            "comet.igweb.PolarisProfilePostsTabRoute",
+            "xdt_api__v1__feed__reels_media"
+        );
 
-            GM_xmlhttpRequest({
-                method: "POST",
-                url: api.url,
-                data: api.body,
-                headers: api.headers,
-                onload: function (response) {
-                    try {
-                        let obj = JSON.parse(response.response);
-                        logger('getStories()', obj);
-
-                        const reel = obj?.data?.xdt_api__v1__feed__reels_media?.reels_media?.[0];
-                        const reelOwner = reel?.owner || reel?.user;
-
-                        const ownerCheckNeeded =
-                            !!expectedUsername &&
-                            !_retried &&
-                            !isOwnerVerifiedThisSession(expectedUsername);
-                        const canCompareOwner = ownerCheckNeeded && !!reelOwner?.username;
-                        const ownerMismatch = canCompareOwner && reelOwner.username.toLowerCase() !== expectedUsername.toLowerCase();
-
-                        if (ownerMismatch) {
-                            logger('getStories()', `owner mismatch: expected "${expectedUsername}", got "${reelOwner.username}" — refreshing id`);
-                            resolveUserIdLive(expectedUsername).then((freshUserInfo) => {
-                                const freshId = freshUserInfo?.user?.pk ?? freshUserInfo?.user?.id;
-
-                                if (freshId && putUserIdInCache(expectedUsername, freshId)) {
-                                    userIdCache.set(expectedUsername.toLowerCase(), freshUserInfo);
-                                }
-
-                                if (freshId && String(freshId) !== String(userId)) {
-                                    getStories(String(freshId), expectedUsername, true).then(resolve, reject);
-                                }
-                                else {
-                                    reject('user_mismatch');
-                                }
-                            }).catch((err) => {
-                                logger('getStories()', 'owner-mismatch refresh failed', err);
-                                reject('user_mismatch');
-                            });
-                            return;
-                        }
-
-                        if (canCompareOwner) {
-                            // Owner matched what we expected — this mapping is now
-                            // confirmed for the rest of the tab session.
-                            markOwnerVerified(expectedUsername);
-                        }
-
-                        resolve(obj);
-                    }
-                    catch (err) {
-                        logger('getStories()', 'reject', err.message);
-                        reject(err);
-                    }
-                },
-                onerror: function (err) {
-                    logger('getStories()', 'reject', err);
-                    reject(err);
-                }
+        let obj;
+        try {
+            obj = await requestInstagramAPI(api, {
+                label: 'getStories()',
+                isValid: (res) => res?.data?.xdt_api__v1__feed__reels_media != null
             });
-        });
+        }
+        catch (err) {
+            logger('getStories()', 'reject', err.message);
+            throw err;
+        }
+
+        logger('getStories()', obj);
+
+        const reel = obj?.data?.xdt_api__v1__feed__reels_media?.reels_media?.[0];
+        const reelOwner = reel?.owner || reel?.user;
+
+        const ownerCheckNeeded =
+            !!expectedUsername &&
+            !_retried &&
+            !isOwnerVerifiedThisSession(expectedUsername);
+        const canCompareOwner = ownerCheckNeeded && !!reelOwner?.username;
+        const ownerMismatch = canCompareOwner && reelOwner.username.toLowerCase() !== expectedUsername.toLowerCase();
+
+        if (ownerMismatch) {
+            logger('getStories()', `owner mismatch: expected "${expectedUsername}", got "${reelOwner.username}" — refreshing id`);
+
+            let freshUserInfo;
+            try {
+                freshUserInfo = await resolveUserIdLive(expectedUsername);
+            }
+            catch (err) {
+                logger('getStories()', 'owner-mismatch refresh failed', err);
+                throw 'user_mismatch';
+            }
+
+            const freshId = freshUserInfo?.user?.pk ?? freshUserInfo?.user?.id;
+
+            if (freshId && putUserIdInCache(expectedUsername, freshId)) {
+                userIdCache.set(expectedUsername.toLowerCase(), freshUserInfo);
+            }
+
+            if (freshId && String(freshId) !== String(userId)) {
+                return getStories(String(freshId), expectedUsername, true);
+            }
+
+            throw 'user_mismatch';
+        }
+
+        if (canCompareOwner) {
+            // Owner matched what we expected — this mapping is now
+            // confirmed for the rest of the tab session.
+            markOwnerVerified(expectedUsername);
+        }
+
+        return obj;
     }
 
     /**
@@ -6979,102 +6967,71 @@
      * @param {String} username
      * @return {Promise<Object>}
      */
-    function getUserIdFromPolarisSearchBoxRefetchableQuery(username) {
-        return new Promise((resolve, reject) => {
-            const normalized = (username || '').replace(/^@+/, '').trim().toLowerCase();
+    async function getUserIdFromPolarisSearchBoxRefetchableQuery(username) {
+        const normalized = (username || '').replace(/^@+/, '').trim().toLowerCase();
 
-            if (!normalized) {
-                reject(new Error('No username provided'));
-                return;
+        if (!normalized) {
+            throw new Error('No username provided');
+        }
+
+        // Doc ID can change when Instagram updates the query.
+        const api = buildGraphQLData(
+            '27706427925724183',
+            {
+                "data": {
+                    "context": "blended",
+                    "include_reel": "true",
+                    "query": normalized,
+                    "rank_token": "",
+                    "search_surface": "web_top_search"
+                },
+                "hasQuery": true
+            },
+            'PolarisSearchBoxRefetchableQuery',
+            'comet.igweb.PolarisExploreRoute',
+            'xdt_api__v1__fbsearch__topsearch_connection'
+        );
+
+        try {
+            const obj = await requestInstagramAPI(api, {
+                label: 'getUserIdFromPolarisSearchBoxRefetchableQuery()',
+                isValid: (res) => res?.data?.xdt_api__v1__fbsearch__topsearch_connection != null
+            });
+
+            const users = obj.data.xdt_api__v1__fbsearch__topsearch_connection.users;
+
+            if (!Array.isArray(users) || users.length === 0) {
+                throw new Error('Polaris search returned no users');
             }
 
-            // Doc ID can change when Instagram updates the query.
-            const api = buildGraphQLData(
-                '27706427925724183',
-                {
-                    "data": {
-                        "context": "blended",
-                        "include_reel": "true",
-                        "query": normalized,
-                        "rank_token": "",
-                        "search_surface": "web_top_search"
-                    },
-                    "hasQuery": true
-                },
-                'PolarisSearchBoxRefetchableQuery',
-                'comet.igweb.PolarisExploreRoute',
-                'xdt_api__v1__fbsearch__topsearch_connection'
-            );
+            // Prefer an exact match, otherwise use the first result.
+            const result = users.find((item) =>
+                item.user?.username?.toLowerCase() === normalized
+            ) ?? users[0];
 
-            GM_xmlhttpRequest({
-                method: "POST",
-                url: api.url,
-                data: api.body,
-                headers: api.headers,
-                onload: function (response) {
-                    try {
-                        let obj;
+            if (!result?.user) {
+                throw new Error('Polaris search result has no user');
+            }
 
-                        try {
-                            obj = JSON.parse(response.response);
-                            // eslint-disable-next-line no-unused-vars
-                        } catch (err) {
-                            throw new Error(`Polaris search returned non-JSON (HTTP ${response.status})`);
-                        }
+            const rawId = result.user.pk ?? result.user.id;
 
-                        if (response.status < 200 || response.status >= 300) {
-                            const apiError = obj?.errors
-                                ?.map((error) => error?.message)
-                                .filter(Boolean)
-                                .join('; ');
+            if (!rawId) {
+                throw new Error('Polaris search result has no user ID');
+            }
 
-                            throw new Error(
-                                `Polaris search failed with HTTP ${response.status}` +
-                                (apiError ? `: ${apiError}` : '')
-                            );
-                        }
+            const id = String(rawId);
+            const userInfo = {
+                ...result,
+                user: { ...result.user, id, pk: id }
+            };
 
-                        const users = obj?.data?.xdt_api__v1__fbsearch__topsearch_connection?.users;
-
-                        if (!Array.isArray(users) || users.length === 0) {
-                            throw new Error('Polaris search returned no users');
-                        }
-
-                        // Prefer an exact match, otherwise use the first result.
-                        const result = users.find((item) =>
-                            item.user?.username?.toLowerCase() === normalized
-                        ) ?? users[0];
-
-                        if (!result?.user) {
-                            throw new Error('Polaris search result has no user');
-                        }
-
-                        const rawId = result.user.pk ?? result.user.id;
-
-                        if (!rawId) {
-                            throw new Error('Polaris search result has no user ID');
-                        }
-
-                        const id = String(rawId);
-                        const userInfo = {
-                            ...result,
-                            user: { ...result.user, id, pk: id }
-                        };
-
-                        logger('getUserIdFromPolarisSearchBoxRefetchableQuery()', userInfo);
-                        resolve(userInfo);
-                    }
-                    catch (err) {
-                        logger('getUserIdFromPolarisSearchBoxRefetchableQuery()', 'reject', err.message);
-                        reject(err);
-                    }
-                },
-                onerror: function (err) {
-                    logger('getUserIdFromPolarisSearchBoxRefetchableQuery()', 'reject', err);
-                    reject(err);
-                }
-            });
-        });
+            logger('getUserIdFromPolarisSearchBoxRefetchableQuery()', userInfo);
+            return userInfo;
+        }
+        catch (err) {
+            logger('getUserIdFromPolarisSearchBoxRefetchableQuery()', 'reject', err.message);
+            throw err;
+        }
     }
 
     /**
@@ -7196,48 +7153,37 @@
      * @param  {Integer}  userId
      * @return {String}
      */
-    function getUserHighSizeProfile(userId) {
-        return new Promise((resolve, reject) => {
-            const api = buildGraphQLData(
-                "40158838120366999",
-                {
-                    "enable_integrity_filters": true,
-                    "id": userId,
-                    "__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider": true,
-                    "__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider": false,
-                    "__relay_internal__pv__PolarisProfileInformTreatmentBannerEnabledrelayprovider": false,
-                    "__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider": false,
-                    "__relay_internal__pv__PolarisProfileRingsGradientEnabledrelayprovider": true,
-                    "__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider": true,
-                    "__relay_internal__pv__PolarisShortDramaEnabledrelayprovider": true
-                },
-                "PolarisProfilePageContentQuery",
-                "comet.igweb.PolarisExploreRoute",
-                null
-            );
+    async function getUserHighSizeProfile(userId) {
+        const api = buildGraphQLData(
+            "40158838120366999",
+            {
+                "enable_integrity_filters": true,
+                "id": userId,
+                "__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider": true,
+                "__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider": false,
+                "__relay_internal__pv__PolarisProfileInformTreatmentBannerEnabledrelayprovider": false,
+                "__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider": false,
+                "__relay_internal__pv__PolarisProfileRingsGradientEnabledrelayprovider": true,
+                "__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider": true,
+                "__relay_internal__pv__PolarisShortDramaEnabledrelayprovider": true
+            },
+            "PolarisProfilePageContentQuery",
+            "comet.igweb.PolarisExploreRoute",
+            null
+        );
 
-            GM_xmlhttpRequest({
-                method: "POST",
-                url: api.url,
-                data: api.body,
-                headers: api.headers,
-                onload: function (response) {
-                    try {
-                        let obj = JSON.parse(response.response);
-                        logger('getUserHighSizeProfile()', obj);
-                        resolve(obj.data.user.hd_profile_pic_url_info?.url);
-                    }
-                    catch (err) {
-                        logger('getUserHighSizeProfile()', 'reject', err);
-                        reject(err);
-                    }
-                },
-                onerror: function (err) {
-                    logger('getUserHighSizeProfile()', 'reject', err);
-                    reject(err);
-                }
+        try {
+            const obj = await requestInstagramAPI(api, {
+                label: 'getUserHighSizeProfile()',
+                isValid: (res) => res?.data?.user != null
             });
-        });
+            logger('getUserHighSizeProfile()', obj);
+            return obj.data.user.hd_profile_pic_url_info?.url;
+        }
+        catch (err) {
+            logger('getUserHighSizeProfile()', 'reject', err);
+            throw err;
+        }
     }
 
     /**
@@ -7278,46 +7224,179 @@
         return result;
     }
 
-    function getMediaList(postPath) {
-        return new Promise((resolve, reject) => {
-            if (!postPath) reject("NOPATH");
-            const api = buildGraphQLData(
-                '30469030499366397',
-                {
-                    "shortcode": postPath,
-                    "__relay_internal__pv__PolarisLinksInMediaEnabledrelayprovider": true
-                },
-                'PolarisPostActionLoadPostQueryShortcodeQuery',
-                'comet.igweb.PolarisProfilePostsTabRoute',
-                null,
-                true
-            );
+    async function getMediaList(postPath) {
+        if (!postPath) throw "NOPATH";
 
+        const api = buildGraphQLData(
+            '30469030499366397',
+            {
+                "shortcode": postPath,
+                "__relay_internal__pv__PolarisLinksInMediaEnabledrelayprovider": true
+            },
+            'PolarisPostActionLoadPostQueryShortcodeQuery',
+            'comet.igweb.PolarisProfilePostsTabRoute',
+            null,
+            true
+        );
+
+        try {
+            const obj = await requestInstagramAPI(api, {
+                label: 'getMediaList()',
+                isValid: (res) => res?.data?.xdt_api__v1__media__shortcode__web_info?.items?.[0] != null
+            });
+            logger("getMediaList()", obj);
+
+            return { type: 'GraphQL', data: obj.data.xdt_api__v1__media__shortcode__web_info.items[0] };
+        }
+        catch (err) {
+            logger('getMediaList()', 'reject', err.message);
+            throw err;
+        }
+    }
+
+
+    /**
+     * requestInstagramAPI
+     * @description Send a request built by buildGraphQLData() to Instagram's own API
+     *              and return the parsed JSON.
+     *
+     *              GM_xmlhttpRequest is tried first: it can send the Sec-Ch-Dpr /
+     *              Sec-Ch-Viewport-Width headers that make Instagram return the
+     *              largest image candidates. It is sent by the userscript manager
+     *              with the browser's default cookie store, though, so inside a
+     *              container tab (e.g. Brave Containers) it is not logged in as the
+     *              tab is. When it fails, the request is sent again with the page's
+     *              fetch(), which uses the tab's own cookies but drops every Sec-*
+     *              header.
+     *
+     *              Once GM_xmlhttpRequest has failed and fetch() has worked,
+     *              fetch() goes first for the rest of the tab session (and the other
+     *              way round), so a container tab does not pay for a failing request
+     *              every time.
+     *
+     * @param  {{url: String, body: FormData, headers: Object}} api - From buildGraphQLData()
+     * @param  {Object}    options
+     * @param  {String}    options.label   - Caller name for the logger
+     * @param  {Function=} options.isValid - (json) => Boolean. A response it rejects
+     *                                       counts as a failure and triggers the fallback.
+     * @return {Promise<Object>} Parsed JSON response
+     */
+    async function requestInstagramAPI(api, { label = 'requestInstagramAPI()', isValid = (res) => res?.data != null } = {}) {
+        const transports = [
+            { name: 'GM_xmlhttpRequest', send: sendViaGMXmlHttpRequest },
+            { name: 'fetch', send: sendViaPageFetch }
+        ];
+
+        if (state.GL_apiPreferPageFetch) {
+            transports.reverse();
+        }
+
+        let lastError;
+
+        for (const [index, { name, send }] of transports.entries()) {
+            try {
+                const { status, text } = await send(api);
+                const obj = parseInstagramAPIResponse(status, text, isValid);
+
+                if (index > 0) {
+                    state.GL_apiPreferPageFetch = (name === 'fetch');
+                    logger(label, `${name} succeeded after ${transports[0].name} failed; trying ${name} first from now on`);
+                }
+
+                return obj;
+            }
+            catch (err) {
+                logger(label, `${name} failed`, err?.message ?? err);
+                lastError = err;
+            }
+        }
+
+        throw lastError;
+    }
+
+    /**
+     * sendViaGMXmlHttpRequest
+     * @description Send an API request through GM_xmlhttpRequest with every header.
+     *
+     * @param  {{url: String, body: FormData, headers: Object}} api
+     * @return {Promise<{status: Number, text: String}>}
+     */
+    function sendViaGMXmlHttpRequest(api) {
+        return new Promise((resolve, reject) => {
             GM_xmlhttpRequest({
                 method: "POST",
                 url: api.url,
                 data: api.body,
                 headers: api.headers,
-                onload: function (response) {
-                    try {
-                        let obj = JSON.parse(response.response);
-                        logger("getMediaList()", obj);
-
-                        resolve({ type: 'GraphQL', data: obj.data.xdt_api__v1__media__shortcode__web_info.items[0] });
-                    }
-                    catch (err) {
-                        logger('getMediaList()', 'reject', err.message);
-                        reject(err);
-                    }
-                },
-                onerror: function (err) {
-                    logger('getMediaList()', 'reject', err);
-                    reject(err);
-                }
+                onload: (response) => resolve({
+                    status: response.status,
+                    text: response.responseText ?? response.response
+                }),
+                onerror: (err) => reject(new Error('GM_xmlhttpRequest network error' + (err?.error ? `: ${err.error}` : ''))),
+                ontimeout: () => reject(new Error('GM_xmlhttpRequest timed out')),
+                onabort: () => reject(new Error('GM_xmlhttpRequest aborted'))
             });
         });
     }
 
+    /**
+     * sendViaPageFetch
+     * @description Send an API request through fetch() with the tab's own cookies.
+     *              Sec-* headers are left out: fetch() is not allowed to set them.
+     *
+     * @param  {{url: String, body: FormData, headers: Object}} api
+     * @return {Promise<{status: Number, text: String}>}
+     */
+    async function sendViaPageFetch(api) {
+        const headers = Object.fromEntries(
+            Object.entries(api.headers).filter(([name]) => !/^sec-/i.test(name))
+        );
+
+        const response = await fetch(api.url, {
+            method: 'POST',
+            body: api.body,
+            headers,
+            credentials: 'include'
+        });
+
+        return { status: response.status, text: await response.text() };
+    }
+
+    /**
+     * parseInstagramAPIResponse
+     * @description Parse an API response, throwing when it is not a usable result.
+     *
+     * @param  {Number}   status
+     * @param  {String}   text
+     * @param  {Function} isValid
+     * @return {Object}
+     */
+    function parseInstagramAPIResponse(status, text, isValid) {
+        let obj;
+
+        try {
+            obj = JSON.parse(text);
+        }
+        catch (err) {
+            throw new Error(`Non-JSON response (HTTP ${status}): ${err.message}`);
+        }
+
+        const ok = status >= 200 && status < 300;
+
+        if (!ok || !isValid(obj)) {
+            const apiError = obj?.errors
+                ?.map((error) => error?.message)
+                .filter(Boolean)
+                .join('; ') || obj?.message;
+
+            throw new Error(
+                (ok ? `Unexpected response (HTTP ${status})` : `Request failed with HTTP ${status}`) +
+                (apiError ? `: ${apiError}` : '')
+            );
+        }
+
+        return obj;
+    }
 
     function buildGraphQLData(docId, variables, friendlyName, crn, rootName, isAPI = false) {
         const siteData = getSiteData();
