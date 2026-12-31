@@ -585,7 +585,7 @@ export async function onStory(isDownload, isForce, isPreview) {
                 $firstEl.append(`<div data-ih-locale-title="NEW_TAB" title="${_i18n("NEW_TAB")}" class="IG_DWNEWTAB">${SVG.NEW_TAB}</div>`);
 
                 // Synchronously append thumbnail button if the volume slider is already present
-                if ($('section:visible [role="slider"]').length) {
+                if ($('section').filter(':visible').find('[role="slider"]').length) {
                     $firstEl.append(`<div data-ih-locale-title="VIDEO_THUMBNAIL" title="${_i18n("VIDEO_THUMBNAIL")}" class="IG_DWSTORY_THUMBNAIL">${SVG.THUMBNAIL}</div>`);
                 }
 

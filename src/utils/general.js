@@ -565,6 +565,22 @@ export function updateLoadingBar(isLoading) {
     $overlay.toggleClass('is-active', !!isLoading);
 }
 
+// PERF: jQuery cannot hand ":visible" to the browser, so a selector such as
+// 'body > div section:visible a span' is matched in JavaScript against every
+// candidate element in the document. Resolve the few sections natively first,
+// then search only inside them. Same visibility test as jQuery's ":visible".
+function isElementVisible(el) {
+    return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+}
+
+export function $visibleSections() {
+    return $(Array.from(document.getElementsByTagName('section'))
+        .filter(el => isElementVisible(el) && el.matches('body > div section')));
+}
+
+// PERF: last resolved progress bar, reused while it still belongs to the same user.
+let storyProgressCache = null;
+
 /**
  * getStoryProgress
  * @description Get the story progress of the username (post several stories).
@@ -574,7 +590,17 @@ export function updateLoadingBar(isLoading) {
  */
 export function getStoryProgress(username) {
     const lowerUsername = username?.toLowerCase();
-    let $header = $('body > div section:visible a[href^="/' + (username) + '"] span').filter(function () {
+    const linkSelector = 'a[href^="/' + (username) + '"]';
+
+    const cached = storyProgressCache;
+    if (cached && cached.username === username &&
+        cached.bar.parentElement === cached.header && cached.bar.children.length > 0 &&
+        isElementVisible(cached.bar) && cached.header.querySelector(linkSelector)) {
+        return $(cached.bar).children();
+    }
+
+    const $sections = $visibleSections();
+    let $header = $sections.find(linkSelector + ' span').filter(function () {
         const $this = $(this);
         return $this.children().length === 0 && $this.find('svg').length === 0 && $this.text()?.toLowerCase() === lowerUsername;
     }).parents('div:not([class]):not([style])').filter(function () {
@@ -584,7 +610,7 @@ export function getStoryProgress(username) {
     }).first();
 
     if ($header.length === 0) {
-        $header = $('body > div section:visible a[href^="/' + (username) + '"]').filter(function () {
+        $header = $sections.find(linkSelector).filter(function () {
             return $(this).find('img').length > 0
         }).parents('div:not([class]):not([style])').filter(function () {
             return $(this).text()?.toLowerCase() !== lowerUsername
@@ -593,9 +619,15 @@ export function getStoryProgress(username) {
         }).first();
     }
 
-    return $header.children().filter(function () {
+    const $bar = $header.children().filter(function () {
         return $(this).height() < 10
-    }).first().children();
+    }).first();
+
+    storyProgressCache = $bar.children().length > 0
+        ? { username, header: $header[0], bar: $bar[0] }
+        : null;
+
+    return $bar.children();
 }
 
 /**
@@ -1142,16 +1174,18 @@ export function getHighlightButtonContainer() {
 
     // Default detector (section layout mode)
     if ($('body > div section._ac0a').length > 0) {
-        $element = $('body > div section:visible._ac0a');
+        $element = $visibleSections().filter('._ac0a');
     }
     else {
-        $element = $('body > div section:visible > div > div[style]:not([class])');
+        $element = $visibleSections().find('> div > div[style]:not([class])');
         markContainerPositioned($element);
     }
 
     // Detector for div layout mode
     if ($element.length === 0) {
-        let $$element = $('body > div div:not([hidden]) section:visible > div div[class][style] > div[style]:not([class])');
+        let $$element = $visibleSections()
+            .filter((i, el) => el.matches('body > div div:not([hidden]) section'))
+            .find('> div div[class][style] > div[style]:not([class])');
         let nowSize = 0;
 
         $$element.each(function () {
@@ -1184,28 +1218,30 @@ export function getStoryButtonContainer() {
 
     // Default detector (section layout mode)
     if ($('body > div section._ac0a').length > 0) {
-        $element = $('body > div section:visible._ac0a');
+        $element = $visibleSections().filter('._ac0a');
     }
     // detector (single story layout mode)
     else {
-        $element = $('body > div section:visible > div > div[style]:not([class])');
+        $element = $visibleSections().find('> div > div[style]:not([class])');
     }
 
     if ($element.length === 0) {
-        $element = $('div[id^="mount"] section > div > a[href="/"]').parent().parent().parent().find('section:visible > div > div[style]:not([class])');
+        $element = $('div[id^="mount"] section > div > a[href="/"]').parent().parent().parent().find('section').filter(':visible').find('> div > div[style]:not([class])');
     }
 
     if ($element.length === 0) {
-        $element = $('div[id^="mount"] section > div > a[href="/"]').parent().parent().parent().find('section:visible > div div[style]:not([class]) > div:not([data-visualcompletion="loading-state"])');
+        $element = $('div[id^="mount"] section > div > a[href="/"]').parent().parent().parent().find('section').filter(':visible').find('> div div[style]:not([class]) > div:not([data-visualcompletion="loading-state"])');
     }
 
     if ($element.length === 0) {
         $element = $('div[id^="mount"] section > div a[href="/"]').parents('section:visible').find('div[style]:not([class])');
     }
 
-    // Detecter for div layout mode
+    // Detector for div layout mode
     if ($element.length === 0) {
-        let $$element = $('body > div div:not([hidden]) section:visible > div div[class][style] > div[style]:not([class])');
+        let $$element = $visibleSections()
+            .filter((i, el) => el.matches('body > div div:not([hidden]) section'))
+            .find('> div div[class][style] > div[style]:not([class])');
         let nowSize = 0;
 
         $$element.each(function () {
