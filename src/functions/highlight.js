@@ -8,7 +8,7 @@ import {
     updatePopupSelectionSummary, getVisibleStoryTimestamp, getCurrentStoryItemIndex,
     getMediaIdOfStoryOrHighlightFromEmbeddedJSON, getVisibleImageMediaId,
     resolveMediaIdOfStoryOrHighlightByTimestamp, getHighlightButtonContainer,
-    updateHighlightThumbnailButton, getVisibleVideoPosterMediaIds
+    updateHighlightThumbnailButton, getVisibleVideoPosterMediaIds, $visibleSections
 } from "../utils/general";
 import { _i18n } from "../utils/i18n";
 import { getHighlightStories, isReelsMediaVideo } from "../utils/api";
@@ -25,7 +25,7 @@ import { IG_createDM } from "../utils/dialog";
  * @return {?String}
  */
 export function getHighlightsStoryUsername() {
-    let href = $('body > div section:visible a[href^="/"]').filter(function () {
+    let href = $visibleSections().find('a[href^="/"]').filter(function () {
         return $(this).attr('href').split('/').filter(e => e.length > 0).length === 1
     }).first().attr('href');
 
@@ -457,7 +457,7 @@ export async function onHighlightsStory(isDownload, isPreview) {
                 $element.append(`<div data-ih-locale-title="NEW_TAB" title="${_i18n("NEW_TAB")}" class="IG_DWHINEWTAB">${SVG.NEW_TAB}</div>`);
 
                 // Synchronously append thumbnail button if the volume slider is already present
-                if ($('section:visible [role="slider"]').length) {
+                if ($('section').filter(':visible').find('[role="slider"]').length) {
                     $element.append(`<div data-ih-locale-title="VIDEO_THUMBNAIL" title="${_i18n("VIDEO_THUMBNAIL")}" class="IG_DWHISTORY_THUMBNAIL">${SVG.THUMBNAIL}</div>`);
                 }
 
