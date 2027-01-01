@@ -670,7 +670,7 @@ function onPageMutations(mutations) {
                 queued = true;
             }
         }
-		
+
         // Content rendered later inside a post that has no buttons yet
         if (mutation.addedNodes.length && mutation.target.closest('article:not([data-snig])')) {
             pageQueue.posts = true;
@@ -1102,6 +1102,11 @@ function handleStoryAddedNode(node) {
  * @return {void}
  */
 function onStoryMutations(mutations) {
+    // When a change is detected, first delete all existing buttons. This prevents buttons from being left behind in cases where Instagram merely moves DOM elements without re-rendering.
+    if ($('.IG_DWSTORY, .IG_DWHISTORY').parent().children(`a[role][href^="/stories/"]`).length > 0) {
+        $('div[class^="IG_DW"]').remove();
+    }
+
     notifyIfUrlChanged();
 
     for (const mutation of mutations) {

@@ -1199,7 +1199,16 @@ export function getHighlightButtonContainer() {
         });
     }
 
-    return $element != null ? $element.first() : $();
+    if ($element != null) {
+        const maxArea = Math.max(...$element.get().map(el => el.offsetWidth * el.offsetHeight));
+        const $largestEl = $element.filter(function () {
+            return (this.offsetWidth * this.offsetHeight) === maxArea;
+        }).first();
+        return $largestEl.first();
+    }
+    else {
+        return $();
+    }
 }
 
 /**
@@ -1255,7 +1264,16 @@ export function getStoryButtonContainer() {
         });
     }
 
-    return $element != null ? $element.first() : $();
+    if ($element != null) {
+        const maxArea = Math.max(...$element.get().map(el => el.offsetWidth * el.offsetHeight));
+        const $largestEl = $element.filter(function () {
+            return (this.offsetWidth * this.offsetHeight) === maxArea;
+        }).first();
+        return $largestEl.first();
+    }
+    else {
+        return $();
+    }
 }
 
 /**

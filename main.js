@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.6.2
+// @version            5.6.3
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -1430,6 +1430,11 @@
      * @return {void}
      */
     function onStoryMutations(mutations) {
+        // When a change is detected, first delete all existing buttons. This prevents buttons from being left behind in cases where Instagram merely moves DOM elements without re-rendering.
+        if ($('.IG_DWSTORY, .IG_DWHISTORY').parent().children(`a[role][href^="/stories/"]`).length > 0) {
+            $('div[class^="IG_DW"]').remove();
+        }
+
         notifyIfUrlChanged();
 
         for (const mutation of mutations) {
@@ -8678,7 +8683,16 @@
             });
         }
 
-        return $element != null ? $element.first() : $();
+        if ($element != null) {
+            const maxArea = Math.max(...$element.get().map(el => el.offsetWidth * el.offsetHeight));
+            const $largestEl = $element.filter(function () {
+                return (this.offsetWidth * this.offsetHeight) === maxArea;
+            }).first();
+            return $largestEl.first();
+        }
+        else {
+            return $();
+        }
     }
 
     /**
@@ -8734,7 +8748,16 @@
             });
         }
 
-        return $element != null ? $element.first() : $();
+        if ($element != null) {
+            const maxArea = Math.max(...$element.get().map(el => el.offsetWidth * el.offsetHeight));
+            const $largestEl = $element.filter(function () {
+                return (this.offsetWidth * this.offsetHeight) === maxArea;
+            }).first();
+            return $largestEl.first();
+        }
+        else {
+            return $();
+        }
     }
 
     /**
