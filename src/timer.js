@@ -1102,10 +1102,13 @@ function handleStoryAddedNode(node) {
  * @return {void}
  */
 function onStoryMutations(mutations) {
-    // When a change is detected, first delete all existing buttons. This prevents buttons from being left behind in cases where Instagram merely moves DOM elements without re-rendering.
-    if ($('.IG_DWSTORY, .IG_DWHISTORY').parent().children(`a[role][href^="/stories/"]`).length > 0) {
-        $('div[class^="IG_DW"]').remove();
-    }
+    // When a change is detected, remove residual story/highlight buttons only from containers that became preview links.
+    $('.IG_DWSTORY, .IG_DWHISTORY').each(function () {
+        const $parent = $(this).parent();
+        if ($parent.children(`a[role][href^="/stories/"]`).length > 0) {
+            $parent.children('div[class^="IG_DW"]').remove();
+        }
+    });
 
     notifyIfUrlChanged();
 
