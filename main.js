@@ -17,7 +17,7 @@
 // @name:zh-CN         IG小助手
 // @name:zh-TW         IG小精靈
 // @namespace          https://github.snkms.com/
-// @version            5.6.3
+// @version            5.6.4
 // @description        Download photos and videos from Instagram posts in one click, including Stories, Reels, and profile pictures.
 // @description:ar     نزّل صورًا ومقاطع فيديو من منشورات Instagram بنقرة واحدة، بما في ذلك القصص وReels وصور الملف الشخصي.
 // @description:de     Lade Fotos und Videos aus Instagram-Beiträgen mit einem Klick herunter, einschließlich Stories, Reels und Profilbildern.
@@ -8683,12 +8683,28 @@
             });
         }
 
-        if ($element != null) {
-            const maxArea = Math.max(...$element.get().map(el => el.offsetWidth * el.offsetHeight));
-            const $largestEl = $element.filter(function () {
-                return (this.offsetWidth * this.offsetHeight) === maxArea;
+        if ($element != null && $element.length > 0) {
+            const $nonPreview = $element.filter(function () {
+                return $(this).children('a[role][href^="/stories/"]').length === 0;
+            });
+            const $pool = $nonPreview.length > 0 ? $nonPreview : $element;
+
+            const $candidates = $pool.filter(function () {
+                return this.getAttribute('style') !== 'top: 0px;';
+            });
+            const $finalPool = $candidates.length > 0 ? $candidates : $pool;
+
+            const areas = $finalPool.get().map(el => {
+                if (typeof el.getBoundingClientRect !== 'function') return 0;
+                const r = el.getBoundingClientRect();
+                const a = r.width * r.height;
+                return Number.isFinite(a) ? a : 0;
+            });
+            const maxArea = Math.max(...areas);
+
+            return $finalPool.filter(function (i) {
+                return (maxArea - areas[i]) < 2000;
             }).first();
-            return $largestEl.first();
         }
         else {
             return $();
@@ -8748,12 +8764,28 @@
             });
         }
 
-        if ($element != null) {
-            const maxArea = Math.max(...$element.get().map(el => el.offsetWidth * el.offsetHeight));
-            const $largestEl = $element.filter(function () {
-                return (this.offsetWidth * this.offsetHeight) === maxArea;
+        if ($element != null && $element.length > 0) {
+            const $nonPreview = $element.filter(function () {
+                return $(this).children('a[role][href^="/stories/"]').length === 0;
+            });
+            const $pool = $nonPreview.length > 0 ? $nonPreview : $element;
+
+            const $candidates = $pool.filter(function () {
+                return this.getAttribute('style') !== 'top: 0px;';
+            });
+            const $finalPool = $candidates.length > 0 ? $candidates : $pool;
+
+            const areas = $finalPool.get().map(el => {
+                if (typeof el.getBoundingClientRect !== 'function') return 0;
+                const r = el.getBoundingClientRect();
+                const a = r.width * r.height;
+                return Number.isFinite(a) ? a : 0;
+            });
+            const maxArea = Math.max(...areas);
+
+            return $finalPool.filter(function (i) {
+                return (maxArea - areas[i]) < 2000;
             }).first();
-            return $largestEl.first();
         }
         else {
             return $();
